@@ -3,7 +3,7 @@ package com.example.ui.screens
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.example.ui.components.ClientProfileData
-import com.example.ui.registration.DjangoRegistrationScreen as RegistrationScreenImpl
+import com.example.ui.registration.CustomerSignupScreen
 
 @Composable
 fun DjangoRegistrationScreen(
@@ -11,13 +11,19 @@ fun DjangoRegistrationScreen(
     isAlreadyRegistered: Boolean,
     onCompleteRegistration: (ClientProfileData) -> Unit,
     onDismissRequest: () -> Unit,
+    isRegistering: Boolean = false,
+    backendErrorMessage: String? = null,
+    googleAccountEmail: String? = null,
     modifier: Modifier = Modifier
 ) {
-    RegistrationScreenImpl(
+    CustomerSignupScreen(
         initialProfile = initialProfile,
         isAlreadyRegistered = isAlreadyRegistered,
-        onCompleteRegistration = onCompleteRegistration,
-        onDismissRequest = onDismissRequest,
+        googleAccountEmail = googleAccountEmail,
+        isRegistering = isRegistering,
+        backendErrorMessage = backendErrorMessage,
+        onSubmit = onCompleteRegistration,
+        onCancel = onDismissRequest,
         modifier = modifier
     )
 }

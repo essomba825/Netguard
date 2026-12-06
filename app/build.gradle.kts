@@ -1,4 +1,11 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
+
+// Load local.properties for developer-specific overrides (not committed to git)
+val localProperties = Properties().apply {
+    val localPropsFile = rootProject.file("local.properties")
+    if (localPropsFile.exists()) load(localPropsFile.inputStream())
+}
 
 plugins {
   alias(libs.plugins.android.application)
@@ -14,7 +21,7 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.netguard.kxmpzq"
+    applicationId = "com.pettycash.netguardpro"
     minSdk = 24
     targetSdk = 36
     versionCode = 1
@@ -40,13 +47,30 @@ android {
   }
 
   buildTypes {
+    // ------------------------------------------------------------------
+    // Backend URL strategy:
+    //   1. Override in local.properties or CI with NETGUARD_PROD_URL.
+    //   2. Debug builds may use NETGUARD_DEBUG_URL for a local development server.
+    // ------------------------------------------------------------------
+    val prodUrl = localProperties.getProperty("NETGUARD_PROD_URL")
+        ?: System.getenv("NETGUARD_PROD_URL")
+        ?: "https://pelou.isroot.in:8444/"
+
     release {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
+      // Production Django server
+      buildConfigField("String", "NETGUARD_BACKEND_URL", "\"$prodUrl\"")
     }
-    debug { signingConfig = signingConfigs.getByName("debugConfig") }
+    debug {
+      signingConfig = signingConfigs.getByName("debugConfig")
+      val debugUrl = localProperties.getProperty("NETGUARD_DEBUG_URL")
+          ?: System.getenv("NETGUARD_DEBUG_URL")
+          ?: prodUrl
+      buildConfigField("String", "NETGUARD_BACKEND_URL", "\"$debugUrl\"")
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
@@ -86,6 +110,7 @@ dependencies {
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.webkit)
   // implementation(libs.androidx.datastore.preferences)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -96,18 +121,18 @@ dependencies {
   // implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
   implementation(libs.firebase.ai)
-  // Uncomment to use Firestore:
-  // implementation(libs.firebase.firestore)
+  implementation(libs.firebase.firestore)
 
   // Uncomment ALL FOUR of the following dependencies together to use Firebase Auth and Google
   // Sign-In via Credential Manager:
-  // implementation(libs.firebase.auth)
-  // implementation(libs.androidx.credentials)
-  // implementation(libs.androidx.credentials.play.services)
-  // implementation(libs.googleid)
+  implementation(libs.firebase.auth)
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services)
+  implementation(libs.googleid)
   implementation(libs.firebase.appcheck.recaptcha)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
+  implementation(libs.kotlinx.coroutines.play.services)
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)

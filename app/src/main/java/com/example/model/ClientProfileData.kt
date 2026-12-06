@@ -1,5 +1,7 @@
 package com.example.model
 
+import com.example.BuildConfig
+
 data class ClientProfileData(
     val clientName: String = "",
     val city: String = "Douala",
@@ -8,5 +10,6 @@ data class ClientProfileData(
     val latitude: Double = 4.0511,
     val longitude: Double = 9.7679,
     val clientCode: String = "",
-    val djangoBackendUrl: String = "https://netguard-admin.example.com/"
+    val djangoBackendUrl: String = BuildConfig.NETGUARD_BACKEND_URL,
+    val supervisedSsid: String = ""
 )

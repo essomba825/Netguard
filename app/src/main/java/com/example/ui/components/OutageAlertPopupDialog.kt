@@ -44,9 +44,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import com.example.util.NetGuardOverlayManager
 import com.example.util.OutageNotificationManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -299,29 +297,6 @@ fun OutageAlertPopupDialog(
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
                         )
-                    }
-
-                    val context = LocalContext.current
-                    val isOverlayGranted = NetGuardOverlayManager.hasOverlayPermission(context)
-
-                    if (!isOverlayGranted) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = { NetGuardOverlayManager.requestOverlayPermission(context) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp)
-                                .testTag("enable_overlay_popup_button"),
-                            shape = RoundedCornerShape(16.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, NetWarningAmber)
-                        ) {
-                            Text(
-                                text = "⚙️ Activer Superposition d'écran Hors-App",
-                                color = NetWarningAmber,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                        }
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))

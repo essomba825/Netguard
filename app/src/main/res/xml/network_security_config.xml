@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!--
+        Development support for Django over HTTP.
+        Android network-security-config does not support CIDR ranges in <domain>,
+        so LAN IPs such as 192.168.1.50 must be handled by base-config.
+        Use HTTPS for production backends.
+    -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

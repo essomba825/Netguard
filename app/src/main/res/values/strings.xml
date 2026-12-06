@@ -1,3 +1,107 @@
 <resources>
-    <string name="app_name">NetGuard</string>
+    <string name="app_name">NetGuard Pro</string>
+
+    <!-- Navigation & General -->
+    <string name="step_indicator_format">Étape %1$d sur %2$d</string>
+    <string name="action_next">Suivant</string>
+    <string name="action_back">Retour</string>
+    <string name="action_skip_to_signin">Passer</string>
+    <string name="action_start_setup">Configurer mon compte</string>
+    <string name="action_save_continue">Enregistrer et continuer</string>
+    <string name="action_finish_onboarding">Terminer l’onboarding</string>
+    <string name="action_sign_out">Se déconnecter</string>
+    <string name="action_retry">Réessayer</string>
+
+    <!-- Discovery Slide 1 -->
+    <string name="discover_badge_1">Diagnostic simple</string>
+    <string name="discover_title_1">Comprenez votre connexion en un coup d’œil</string>
+    <string name="discover_body_1">NetGuard Pro associe votre compte à votre abonnement et au Wi-Fi de votre modem. Consultez l’état de votre ligne, la latence, la perte de paquets, lancez un test de débit et explorez votre modem en 3D avec ses voyants expliqués simplement.</string>
+    <string name="discover_note_1">Des indications claires, sans jargon technique.</string>
+
+    <!-- Discovery Slide 2 -->
+    <string name="discover_badge_2">Réseau ciblé</string>
+    <string name="discover_title_2">Votre Wi-Fi de modem, sans aucune confusion</string>
+    <string name="discover_body_2">L’application distingue le Wi-Fi de votre modem des autres réseaux Wi-Fi et des données mobiles (4G/5G). Si votre téléphone bascule sur un autre réseau, NetGuard Pro vous le signale au lieu d’afficher de fausses mesures.</string>
+    <string name="discover_note_2">Vous savez toujours quel réseau est réellement testé.</string>
+
+    <!-- Discovery Slide 3 -->
+    <string name="discover_badge_3">Assistance &amp; transparence</string>
+    <string name="discover_title_3">Alertes, assistance rapide et diagnostic honnête</string>
+    <string name="discover_body_3">Recevez des notifications en cas d’incident, signalez une panne et contactez votre fournisseur via les canaux disponibles (WhatsApp, e-mail, SMS, appel ou ticket intégré).</string>
+    <string name="discover_note_3">À savoir : certains incidents matériels (coupure de courant, surchauffe) peuvent être suspectés à partir des indices disponibles, sans pouvoir être confirmés à distance dans tous les cas.</string>
+
+    <!-- Auth Screen -->
+    <string name="auth_badge">Compte client</string>
+    <string name="auth_title">Créez votre compte ou connectez-vous</string>
+    <string name="auth_subtitle">Utilisez Google pour créer ou ouvrir votre compte. Vous pourrez ensuite renseigner votre abonnement et choisir le Wi-Fi de votre modem à surveiller.</string>
+    <string name="auth_google_button">Continuer avec Google</string>
+    <string name="auth_revisit_discovery">Revoir la présentation</string>
+    <string name="auth_benefit_1">Connexion sécurisée avec votre compte Google</string>
+    <string name="auth_benefit_2">Votre nom et votre adresse e-mail Google sont récupérés</string>
+    <string name="auth_benefit_3">Configurez ensuite votre abonnement et le Wi-Fi surveillé</string>
+
+    <!-- Subscriber Profile Screen -->
+    <string name="profile_badge">Profil d’abonné</string>
+    <string name="profile_title">Renseignez votre abonnement</string>
+    <string name="profile_subtitle">Ces informations permettront à NetGuard Pro d’adapter vos diagnostics et de préparer vos demandes d’assistance.</string>
+    <string name="profile_full_name_label">Nom complet</string>
+    <string name="profile_full_name_hint">Ex. : Claire Ndongo</string>
+    <string name="profile_isp_label">Fournisseur d’accès (FAI)</string>
+    <string name="profile_isp_hint">Ex. : Orange, Free, SFR, Camtel…</string>
+    <string name="profile_ref_label">Référence client / numéro d’abonné</string>
+    <string name="profile_ref_hint">Ex. : AB-2026-4819</string>
+    <string name="profile_modem_label">Modèle de modem ou box (optionnel)</string>
+    <string name="profile_modem_hint">Ex. : Livebox 6, Freebox Pop, Huawei HG8245H</string>
+    <string name="profile_support_section">Moyen d’assistance préféré</string>
+    <string name="profile_contact_hint_label">Téléphone ou contact utile (optionnel)</string>
+    <string name="profile_contact_hint_placeholder">Ex. : +33 6 12 34 56 78</string>
+    <string name="profile_alerts_title">Alertes en cas d’incident</string>
+    <string name="profile_alerts_subtitle">Prépare la réception de notifications lorsqu’une anomalie est détectée sur votre réseau surveillé.</string>
+
+    <!-- Support Channels -->
+    <string name="channel_whatsapp">WhatsApp</string>
+    <string name="channel_email">E-mail</string>
+    <string name="channel_sms">SMS</string>
+    <string name="channel_phone">Appel</string>
+    <string name="channel_ticket">Ticket intégré</string>
+
+    <!-- Wi-Fi Selection Screen -->
+    <string name="wifi_badge">Wi-Fi du modem</string>
+    <string name="wifi_title">Choisissez le Wi-Fi de votre modem</string>
+    <string name="wifi_subtitle">NetGuard Pro surveillera uniquement ce réseau. Choisissez-le automatiquement si vous y êtes connecté, ou saisissez son nom manuellement.</string>
+    <string name="wifi_current_network_title">État actuel de ce téléphone</string>
+    <string name="wifi_detect_button">Détecter mon Wi-Fi automatiquement</string>
+    <string name="wifi_refresh_button">Actualiser l’état réseau</string>
+    <string name="wifi_use_detected_button">Surveiller « %1$s »</string>
+    <string name="wifi_manual_section_title">Ou saisir manuellement le nom du Wi-Fi (SSID)</string>
+    <string name="wifi_ssid_label">Nom du réseau Wi-Fi (SSID)</string>
+    <string name="wifi_ssid_hint">Ex. : Livebox-4F2A</string>
+    <string name="wifi_ssid_helper">Astuce : le nom exact figure souvent sur l’étiquette sous ou derrière votre modem.</string>
+    <string name="wifi_permission_rationale">L’accès à la localisation est demandé par Android uniquement pour lire le nom du Wi-Fi actuel. Vous pouvez aussi le saisir manuellement sans autorisation.</string>
+    <string name="wifi_distinction_notice">Important : si votre téléphone passe sur les données mobiles ou un autre Wi-Fi, NetGuard Pro vous le signalera sans les confondre avec votre modem.</string>
+    <string name="wifi_status_connected_ssid">Wi-Fi détecté : %1$s</string>
+    <string name="wifi_status_wifi_hidden">Connecté en Wi-Fi, mais le nom est masqué par Android. Autorisez la détection ou saisissez le SSID manuellement.</string>
+    <string name="wifi_status_mobile_data">Réseau actuel : Données mobiles (4G/5G). Connectez-vous au Wi-Fi de votre box pour la détection auto, ou saisissez son nom ci-dessous.</string>
+    <string name="wifi_status_other">Réseau actuel : autre connexion active. Saisissez le Wi-Fi de votre modem manuellement.</string>
+    <string name="wifi_status_offline">Aucune connexion réseau active détectée sur ce téléphone.</string>
+
+    <!-- Onboarding Completed Summary -->
+    <string name="complete_badge">Onboarding terminé</string>
+    <string name="complete_title">Votre espace NetGuard Pro est prêt</string>
+    <string name="complete_subtitle">Votre compte, votre profil d’abonné et le Wi-Fi de votre modem sont enregistrés. Voici le récapitulatif de votre configuration initiale.</string>
+    <string name="complete_account_card">Compte connecté</string>
+    <string name="complete_profile_card">Profil d’abonné</string>
+    <string name="complete_wifi_card">Wi-Fi du modem à surveiller</string>
+    <string name="complete_honesty_title">Ce que NetGuard Pro prépare pour la suite</string>
+    <string name="complete_honesty_body">• Suivi de votre connexion, latence, perte de paquets et test de débit\n• Vue 3D interactive du modem et explication des voyants\n• Alertes d’incident et contact assistance (%1$s)\n• Transparence : les coupures de courant ou surchauffes peuvent être suspectées à partir des indices disponibles, sans garantie de confirmation à distance.</string>
+    <string name="complete_edit_profile">Modifier le profil</string>
+    <string name="complete_change_wifi">Changer le Wi-Fi</string>
+    <string name="complete_review_intro">Revoir l’introduction</string>
+    <string name="complete_mode_auto">Sélection automatique</string>
+    <string name="complete_mode_manual">Saisie manuelle</string>
+    <string name="complete_live_match">Ce téléphone utilise actuellement ce Wi-Fi surveillé.</string>
+    <string name="complete_live_mobile">Ce téléphone utilise actuellement les données mobiles (et non le Wi-Fi surveillé).</string>
+    <string name="complete_live_other_wifi">Ce téléphone est sur un autre Wi-Fi (%1$s), distinct du modem surveillé.</string>
+    <string name="complete_live_unknown_wifi">Ce téléphone est en Wi-Fi, vérifiez qu’il s’agit bien de « %1$s ».</string>
+    <string name="complete_live_offline">Aucune connexion active détectée actuellement.</string>
 </resources>

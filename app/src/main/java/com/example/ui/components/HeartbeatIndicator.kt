@@ -28,12 +28,14 @@ fun HeartbeatIndicator(
   modifier: Modifier = Modifier,
   sizeDp: Dp = 56.dp
 ) {
-  // Couleur et rythme réglés selon l'état du réseau (1400ms pour HEALTHY)
+  // Couleur et rythme réglés selon l'état du réseau (1400ms pour ONLINE)
   val (color, bg, pulseDurationMs) = when (state) {
-    ConnectivityState.HEALTHY -> Triple(StatusGreen, Color(0xFFDCFCE7), 1400)
-    ConnectivityState.DEGRADED -> Triple(Color(0xFFD97706), Color(0xFFFEF3C7), 800)
-    ConnectivityState.WIFI_LOSS -> Triple(Color(0xFFD97706), Color(0xFFFEF3C7), 800)
-    ConnectivityState.TOTAL_LOSS -> Triple(Color(0xFFDC2626), Color(0xFFFEE2E2), 400)
+    ConnectivityState.ONLINE      -> Triple(StatusGreen, Color(0xFFDCFCE7), 1400)
+    ConnectivityState.DEGRADED    -> Triple(Color(0xFFD97706), Color(0xFFFEF3C7), 800)
+    ConnectivityState.NO_INTERNET -> Triple(Color(0xFFEF4444), Color(0xFFFEE2E2), 500)
+    ConnectivityState.OFFLINE     -> Triple(Color(0xFFDC2626), Color(0xFFFEE2E2), 400)
+    ConnectivityState.CONNECTING  -> Triple(Color(0xFFD97706), Color(0xFFFEF3C7), 600)
+    ConnectivityState.UNKNOWN     -> Triple(Color(0xFF6B7280), Color(0xFFF3F4F6), 1200)
   }
 
   val infiniteTransition = rememberInfiniteTransition(label = "heartbeat")
@@ -41,7 +43,7 @@ fun HeartbeatIndicator(
   // Animation de contraction/dilatation du cœur central
   val pulseScale by infiniteTransition.animateFloat(
     initialValue = 1f,
-    targetValue = if (state == ConnectivityState.TOTAL_LOSS) 1.25f else 1.15f,
+    targetValue = if (state == ConnectivityState.OFFLINE || state == ConnectivityState.NO_INTERNET) 1.25f else 1.15f,
     animationSpec = infiniteRepeatable(
       animation = tween(pulseDurationMs / 2, easing = FastOutSlowInEasing),
       repeatMode = RepeatMode.Reverse

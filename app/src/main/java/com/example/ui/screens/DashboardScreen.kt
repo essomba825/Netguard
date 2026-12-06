@@ -1,13 +1,22 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.EaseInOutCubic
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,50 +33,42 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.NetworkCheck
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Router
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SignalWifi4Bar
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import com.example.model.ConnectivityState
-import com.example.model.toConnectivityState
-import com.example.ui.components.HeartbeatIndicator
-import com.example.util.NetGuardOverlayManager
-import com.example.util.OutageNotificationManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.ConnectivityState
 import com.example.model.NetworkFaultType
 import com.example.ui.NetworkUiState
 import com.example.ui.theme.NetAlertRed
@@ -82,12 +83,14 @@ import com.example.ui.theme.NetTextPrimary
 import com.example.ui.theme.NetTextSecondary
 import com.example.ui.theme.NetWarningAmber
 
-private data class StatusCardConfig(
-    val color: Color,
-    val bg: Brush,
-    val headerText: String,
-    val subtitleText: String
-)
+// ============================================================================
+//  Dashboard Screen — Redesigned for Clarity & Decisive UX
+//  Design principles from Vercel's agent design guide:
+//  • One clear hero state — user knows their status in <1 second
+//  • Progressive disclosure — actions surface only when contextually relevant
+//  • Reduce cognitive load — plain language, strong hierarchy
+//  • Micro-animations — living interface, not a static form
+// ============================================================================
 
 @Composable
 fun DashboardScreen(
@@ -101,15 +104,26 @@ fun DashboardScreen(
     onOpenRegistration: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "live_pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.3f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseAlpha"
+    // Utiliser directement networkConnectivityState comme source de vérité
+    val connectivityState = uiState.networkConnectivityState
+    val isHealthy = connectivityState == ConnectivityState.ONLINE
+    val isOffline = connectivityState == ConnectivityState.OFFLINE
+    val isDegraded = connectivityState == ConnectivityState.DEGRADED
+    val isNoInternet = connectivityState == ConnectivityState.NO_INTERNET
+
+    // Couleur de statut selon l'état réel
+    val targetStatusColor = when (connectivityState) {
+        ConnectivityState.ONLINE                -> NetOnlineGreen
+        ConnectivityState.DEGRADED              -> NetWarningAmber
+        ConnectivityState.NO_INTERNET           -> NetAlertRed
+        ConnectivityState.OFFLINE               -> NetAlertRed
+        ConnectivityState.CONNECTING            -> NetWarningAmber
+        ConnectivityState.UNKNOWN               -> NetTextMuted
+    }
+    val statusColor by animateColorAsState(
+        targetValue = targetStatusColor,
+        animationSpec = tween(700, easing = EaseInOutCubic),
+        label = "statusColor"
     )
 
     Column(
@@ -117,545 +131,338 @@ fun DashboardScreen(
             .fillMaxSize()
             .background(NetDarkBackground)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
             .testTag("dashboard_screen")
     ) {
-        val profile = uiState.clientProfile
 
-        // Main Real-Time Status Card with Heartbeat Indicator
-        val connectivityState = uiState.faultType.toConnectivityState()
-        val cardConfig = when (connectivityState) {
-            ConnectivityState.HEALTHY -> StatusCardConfig(
-                color = NetOnlineGreen,
-                bg = Brush.linearGradient(listOf(Color(0xFFF0FFF4), Color(0xFFDCFCE7))),
-                headerText = "OPÉRATIONNEL",
-                subtitleText = "Votre connexion est parfaite."
+        // ── Section 1: Hero Status Card ─────────────────────────────────────
+        // This is the single most important thing the user needs to see.
+        // It answers: "Is my internet working right now?"
+        HeroStatusCard(
+            connectivityState = connectivityState,
+            transportType = uiState.transportType,
+            transportDetail = uiState.connectionTransportDetail,
+            statusColor = statusColor,
+            faultType = uiState.faultType,
+            ssid = uiState.connectedSsid,
+            supervisedSsid = uiState.supervisedSsid,
+            latencyMs = uiState.latencyMs,
+            jitterMs = uiState.jitterMs,
+            packetLossPct = uiState.packetLossPct,
+            hasFirstMeasurement = uiState.hasFirstMeasurement,
+            wifiSignalLevel = uiState.wifiSignalLevelPct,
+            wifiFrequencyBand = uiState.wifiFrequencyBand,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp)
+        )
+
+        Spacer(Modifier.height(20.dp))
+
+        // ── Section 2: Contextual Primary Action ────────────────────────────
+        // Progressive disclosure: only show "Report Problem" action when offline/degraded.
+        // When healthy, show "Inspect Modem" instead — a positive, forward action.
+        PrimaryContextualAction(
+            connectivityState = connectivityState,
+            statusColor = statusColor,
+            onReportTechnician = onReportTechnician,
+            onOpenIncidentReport = onOpenIncidentReport,
+            onNavigateToModem3D = onNavigateToModem3D,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+
+        Spacer(Modifier.height(20.dp))
+
+        // ── Section 3: Real-Time Metrics Pill Bar ───────────────────────────
+        // Les métriques affichent "—" si le réseau est perdu (metricsUnavailable = true)
+        // pour ne jamais montrer de vieilles valeurs comme actuelles.
+        MetricPillRow(
+            latencyMs = uiState.latencyMs,
+            jitterMs = uiState.jitterMs,
+            packetLoss = uiState.packetLossPct,
+            isOnline = isHealthy,
+            hasFirstMeasurement = uiState.hasFirstMeasurement,
+            metricsUnavailable = uiState.metricsUnavailable,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+
+        Spacer(Modifier.height(20.dp))
+
+        // ── Section 4: Live Latency Chart ───────────────────────────────────
+        // N'afficher l'historique que si online ou dégradé — pas pendant une panne
+        if (uiState.pingHistory.isNotEmpty() && !uiState.metricsUnavailable) {
+            LatencyChartCard(
+                pingHistory = uiState.pingHistory,
+                isOnline = isHealthy,
+                statusColor = statusColor,
+                modifier = Modifier.padding(horizontal = 16.dp)
             )
-            ConnectivityState.DEGRADED -> StatusCardConfig(
-                color = NetWarningAmber,
-                bg = Brush.linearGradient(listOf(Color(0xFFFFFBEB), Color(0xFFFEF3C7))),
-                headerText = "DÉGRADÉ",
-                subtitleText = "Signal ou routage perturbé."
-            )
-            ConnectivityState.WIFI_LOSS -> StatusCardConfig(
-                color = NetWarningAmber,
-                bg = Brush.linearGradient(listOf(Color(0xFFFFFBEB), Color(0xFFFEF3C7))),
-                headerText = "WI-FI PERDU",
-                subtitleText = "Interférences radio détectées."
-            )
-            ConnectivityState.TOTAL_LOSS -> StatusCardConfig(
-                color = NetAlertRed,
-                bg = Brush.linearGradient(listOf(Color(0xFFFEF2F2), Color(0xFFFEE2E2))),
-                headerText = "PANNE TOTALE",
-                subtitleText = "Aucun accès Internet."
-            )
+            Spacer(Modifier.height(20.dp))
         }
-        val statusColor = cardConfig.color
-        val statusBg = cardConfig.bg
-        val headerText = cardConfig.headerText
-        val subtitleText = cardConfig.subtitleText
 
-        Box(
+        // ── Section 5: Diagnostic hint ──────────────────────────────────────
+        // Affiché pour tout état problématique (offline, no_internet, dégradé).
+        if (connectivityState.hasProblem) {
+            DiagnosticHintCard(
+                connectivityState = connectivityState,
+                faultType = uiState.faultType,
+                statusColor = statusColor,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+            Spacer(Modifier.height(20.dp))
+        }
+
+        // ── Section 6: Quick Navigation Row ─────────────────────────────────
+        // Secondary actions, always available but visually subordinate
+        QuickActionRow(
+            onNavigateToSpeedTest = onNavigateToSpeedTest,
+            onNavigateToModem3D = onNavigateToModem3D,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Hero Status Card
+// The #1 design rule: user answers "what is my status?" in under 1 second.
+// ─────────────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun HeroStatusCard(
+    connectivityState: ConnectivityState,
+    transportType: com.example.util.NetworkTransportType,
+    transportDetail: String,
+    statusColor: Color,
+    faultType: NetworkFaultType,
+    ssid: String?,
+    supervisedSsid: String,
+    latencyMs: Int,
+    jitterMs: Int,
+    packetLossPct: Double,
+    hasFirstMeasurement: Boolean,
+    wifiSignalLevel: Int,
+    wifiFrequencyBand: String,
+    modifier: Modifier = Modifier
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "heroPulse")
+
+    // Pulse ring animation for the status orb
+    val ringScale by infiniteTransition.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.18f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1600, easing = EaseInOutCubic),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ringScale"
+    )
+    val ringAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.6f,
+        targetValue = 0.05f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1600, easing = EaseInOutCubic),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ringAlpha"
+    )
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.cardColors(containerColor = NetCardSurface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            1.5.dp,
+            Brush.verticalGradient(
+                colors = listOf(
+                    statusColor.copy(alpha = 0.6f),
+                    NetCardBorder.copy(alpha = 0.3f)
+                )
+            )
+        )
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(statusBg)
-                .border(1.5.dp, statusColor.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
-                .padding(20.dp)
-        ) {
-            Column {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    // Informations texte à gauche
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = headerText,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = statusColor
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = uiState.faultType.title,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = NetTextPrimary
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = subtitleText,
-                            fontSize = 13.sp,
-                            color = NetTextSecondary
-                        )
-                    }
-
-                    // Composant Heartbeat animé à droite
-                    HeartbeatIndicator(
-                        state = connectivityState,
-                        sizeDp = 48.dp
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            statusColor.copy(alpha = 0.08f),
+                            Color.Transparent
+                        ),
+                        radius = 600f
                     )
-                }
-
-                if (uiState.faultType != NetworkFaultType.NONE_ONLINE) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = NetCardSurface.copy(alpha = 0.9f)),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                text = "🔍 Diagnostic Matériel (${uiState.faultType.severity}) :",
-                                color = statusColor,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = uiState.faultType.recommendedFix,
-                                color = NetTextPrimary,
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Latency & Quality Metrics Grid
-        Text(
-            text = "Métriques de Latence & Stabilité :",
-            color = NetTextPrimary,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                )
+                .padding(horizontal = 24.dp, vertical = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            MetricMetricCard(
-                title = "Latence (Ping)",
-                value = if (uiState.faultType == NetworkFaultType.NONE_ONLINE) "${uiState.latencyMs} ms" else "ÉCHEC",
-                color = if (uiState.faultType == NetworkFaultType.NONE_ONLINE) NetPrimaryCyan else NetAlertRed,
-                modifier = Modifier.weight(1f)
-            )
-            MetricMetricCard(
-                title = "Gigotage (Jitter)",
-                value = if (uiState.faultType == NetworkFaultType.NONE_ONLINE) "${uiState.jitterMs} ms" else "--",
-                color = NetSecondaryBlue,
-                modifier = Modifier.weight(1f)
-            )
-            MetricMetricCard(
-                title = "Perte Paquets",
-                value = "${uiState.packetLossPct.toInt()}%",
-                color = if (uiState.packetLossPct > 0) NetAlertRed else NetOnlineGreen,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Live Ping History Line Chart
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = NetCardSurface),
-            border = androidx.compose.foundation.BorderStroke(1.dp, NetCardBorder)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Graphique Temps Réel de Latence (ms)",
-                        color = NetTextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "MAJ 3s",
-                        color = NetPrimaryCyan,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Canvas Ping Line Chart
-                Canvas(
+            // Status Orb with glowing outer ring
+            Box(contentAlignment = Alignment.Center) {
+                // Outer glowing aura
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(120.dp)
+                        .size((76 * ringScale).dp)
+                        .clip(CircleShape)
+                        .background(statusColor.copy(alpha = ringAlpha * 0.35f))
+                )
+                // Middle border ring
+                Box(
+                    modifier = Modifier
+                        .size(68.dp)
+                        .clip(CircleShape)
+                        .background(statusColor.copy(alpha = 0.15f))
+                        .border(2.dp, statusColor.copy(alpha = 0.6f), CircleShape),
+                    contentAlignment = Alignment.Center
                 ) {
-                    val pings = uiState.pingHistory
-                    if (pings.isNotEmpty()) {
-                        val maxPing = (pings.maxOrNull() ?: 50).coerceAtLeast(40).toFloat()
-                        val w = size.width
-                        val h = size.height
-
-                        val stepX = w / (pings.size - 1).coerceAtLeast(1)
-
-                        val path = Path()
-                        pings.forEachIndexed { index, pingVal ->
-                            val x = index * stepX
-                            val y = h - ((pingVal / maxPing) * h * 0.8f)
-                            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                        }
-
-                        // Gradient fill under line
-                        val fillPath = Path().apply {
-                            addPath(path)
-                            lineTo(w, h)
-                            lineTo(0f, h)
-                            close()
-                        }
-                        drawPath(
-                            path = fillPath,
-                            brush = Brush.verticalGradient(
-                                colors = listOf(NetPrimaryCyan.copy(alpha = 0.3f), Color.Transparent)
-                            )
-                        )
-
-                        // Line
-                        drawPath(
-                            path = path,
-                            color = NetPrimaryCyan,
-                            style = Stroke(width = 3.5f)
-                        )
+                    val icon = when (connectivityState) {
+                        ConnectivityState.ONLINE      -> Icons.Default.CloudDone
+                        ConnectivityState.DEGRADED    -> Icons.Default.Warning
+                        ConnectivityState.NO_INTERNET -> Icons.Default.WifiOff
+                        ConnectivityState.OFFLINE     -> Icons.Default.WifiOff
+                        ConnectivityState.CONNECTING  -> Icons.Default.Warning
+                        ConnectivityState.UNKNOWN     -> Icons.Default.Warning
                     }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Speed Summary Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = NetCardSurface),
-            border = androidx.compose.foundation.BorderStroke(1.dp, NetCardBorder)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Dernier Débit Mesuré",
-                        color = NetTextSecondary,
-                        fontSize = 12.sp
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = statusColor,
+                        modifier = Modifier.size(30.dp)
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "↓ ${uiState.downloadSpeedMbps} Mbps",
-                            color = NetOnlineGreen,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = "↑ ${uiState.uploadSpeedMbps} Mbps",
-                            color = NetPrimaryCyan,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            // Animated status title swap
+            AnimatedContent(
+                targetState = connectivityState,
+                transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(200)) },
+                label = "statusTitle"
+            ) { state ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    // ALL-CAPS Status state header
+                    Text(
+                        text = state.displayLabel,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = statusColor,
+                        letterSpacing = 1.4.sp
+                    )
+
+                    Spacer(Modifier.height(6.dp))
+
+                    // Hero Headline Title
+                    Text(
+                        text = state.heroTitle,
+                        fontSize = 25.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = NetTextPrimary,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Transport Pill Badge (Données Mobiles vs Wi-Fi Supervisé vs Autre Wi-Fi)
+                    val (transportBadgeText, transportBadgeColor) = when (transportType) {
+                        com.example.util.NetworkTransportType.WIFI_SUPERVISED ->
+                            "📶 Wi-Fi Supervisé" to NetOnlineGreen
+                        com.example.util.NetworkTransportType.WIFI_OTHER ->
+                            "🌐 Autre Wi-Fi" to NetSecondaryBlue
+                        com.example.util.NetworkTransportType.WIFI_PERMISSION_REQ ->
+                            "📶 Wi-Fi Supervisé" to NetOnlineGreen
+                        com.example.util.NetworkTransportType.MOBILE_DATA ->
+                            "📱 Données Mobiles (4G/5G)" to NetPrimaryCyan
+                        com.example.util.NetworkTransportType.OFFLINE ->
+                            "❌ Hors Ligne" to NetAlertRed
                     }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(transportBadgeColor.copy(alpha = 0.12f))
+                                .border(1.dp, transportBadgeColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = transportBadgeText,
+                                color = transportBadgeColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        // WiFi Signal Level & Frequency Band (if on WiFi)
+                        if (transportType.isWifi && wifiSignalLevel > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(NetCardBorder.copy(alpha = 0.3f))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = "📶 $wifiSignalLevel% • $wifiFrequencyBand",
+                                    color = NetTextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    // Explanatory detail line
+                    Text(
+                        text = transportDetail,
+                        fontSize = 13.sp,
+                        color = NetTextSecondary,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
                 }
-
-                Button(
-                    onClick = onNavigateToSpeedTest,
-                    colors = ButtonDefaults.buttonColors(containerColor = NetPrimaryCyan, contentColor = Color.White),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.testTag("launch_speed_test_button")
-                ) {
-                    Icon(imageVector = Icons.Default.Speed, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = "Tester", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // Quick Actions Row
-        Text(
-            text = "Actions Rapides :",
-            color = NetTextPrimary,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedButton(
-                onClick = onNavigateToModem3D,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(50.dp)
-                    .testTag("nav_modem_3d_button"),
-                shape = RoundedCornerShape(14.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, NetPrimaryCyan.copy(alpha = 0.5f)),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = NetCardSurface,
-                    contentColor = NetTextPrimary
-                )
-            ) {
-                Icon(imageVector = Icons.Default.Router, contentDescription = null, tint = NetPrimaryCyan, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(text = "Voyants 3D", color = NetTextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
 
-            OutlinedButton(
-                onClick = onOpenIncidentReport,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(50.dp)
-                    .testTag("nav_export_report_button"),
-                shape = RoundedCornerShape(14.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, NetPrimaryCyan),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = NetCardSurface,
-                    contentColor = NetPrimaryCyan
-                )
-            ) {
-                Text(text = "📄 Fiche FAI", color = NetPrimaryCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-
-            Button(
-                onClick = onReportTechnician,
-                modifier = Modifier
-                    .weight(1.1f)
-                    .height(50.dp)
-                    .testTag("nav_report_technician_button"),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = NetSecondaryBlue, contentColor = Color.White)
-            ) {
-                Icon(imageVector = Icons.Default.Build, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(text = "Signaler", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Django Admin Telemetry & Client Profile Card Banner
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = NetCardSurface),
-            border = androidx.compose.foundation.BorderStroke(
-                1.dp,
-                if (uiState.isRegisteredWithDjango) NetPrimaryCyan.copy(alpha = 0.6f) else NetWarningAmber.copy(alpha = 0.6f)
-            )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            // Live Latency / Quality Pill Bar (Inline in Hero)
+            if (connectivityState == ConnectivityState.ONLINE || connectivityState == ConnectivityState.DEGRADED) {
+                Spacer(Modifier.height(16.dp))
+                val badgeColor = if (connectivityState == ConnectivityState.ONLINE) NetOnlineGreen else NetWarningAmber
                 Row(
-                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(if (uiState.isRegisteredWithDjango) NetPrimaryCyan.copy(alpha = 0.15f) else NetWarningAmber.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(badgeColor.copy(alpha = 0.08f))
+                            .border(1.dp, badgeColor.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
-                        Icon(
-                            imageVector = if (uiState.isRegisteredWithDjango) Icons.Default.CloudDone else Icons.Default.Person,
-                            contentDescription = null,
-                            tint = if (uiState.isRegisteredWithDjango) NetPrimaryCyan else NetWarningAmber,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = profile?.clientName?.ifBlank { "Abonné Non Enregistré" } ?: "Enregistrement Requis",
-                                color = NetTextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            if (profile != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(NetPrimaryCyan.copy(alpha = 0.2f))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = profile.clientCode,
-                                        color = NetPrimaryCyan,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(2.dp))
-
                         Text(
-                            text = if (uiState.isRegisteredWithDjango) {
-                                "${profile?.city} (${profile?.neighborhood}) • ${uiState.lastDjangoHeartbeatStatus}"
-                            } else "Inscrivez-vous pour la supervision Django Admin",
-                            color = NetTextMuted,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                OutlinedButton(
-                    onClick = onOpenRegistration,
-                    shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, NetPrimaryCyan.copy(alpha = 0.8f)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = NetPrimaryCyan.copy(alpha = 0.15f),
-                        contentColor = NetPrimaryCyan
-                    ),
-                    modifier = Modifier.testTag("open_django_registration_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = null,
-                        tint = NetPrimaryCyan,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (uiState.isRegisteredWithDjango) "Profil" else "S'inscrire",
-                        color = NetPrimaryCyan,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Fault Simulation Suite Section (Moved to Bottom)
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = NetCardSurface),
-            border = androidx.compose.foundation.BorderStroke(1.dp, NetCardBorder)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Default.Build, contentDescription = null, tint = NetPrimaryCyan, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Simulateur de Pannes Réseau (9 Scénarios)",
-                            color = NetTextPrimary,
-                            fontSize = 15.sp,
+                            text = if (hasFirstMeasurement) "Ping ${latencyMs} ms" else "Mesure en cours...",
+                            color = badgeColor,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
-                }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NetworkFaultType.values().forEach { fault ->
-                        val isSelected = uiState.faultType == fault
-                        val chipColor = when(fault) {
-                            NetworkFaultType.NONE_ONLINE -> NetOnlineGreen
-                            NetworkFaultType.ISP_OUTAGE, NetworkFaultType.POWER_OUTAGE, NetworkFaultType.MODEM_OVERHEAT -> NetAlertRed
-                            else -> NetWarningAmber
-                        }
-
-                        Surface(
-                            onClick = { onSimulateFault(fault) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) chipColor.copy(alpha = 0.25f) else NetDarkBackground,
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                if (isSelected) chipColor else NetCardBorder
-                            ),
+                    if (hasFirstMeasurement && jitterMs > 0) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("sim_fault_chip_${fault.name.lowercase()}")
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(NetSecondaryBlue.copy(alpha = 0.08f))
+                                .border(1.dp, NetSecondaryBlue.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(chipColor)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column {
-                                        Text(
-                                            text = fault.title,
-                                            color = NetTextPrimary,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                            fontSize = 13.sp
-                                        )
-                                        Text(
-                                            text = "${fault.category} • ${fault.severity}",
-                                            color = NetTextMuted,
-                                            fontSize = 11.sp
-                                        )
-                                    }
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(chipColor.copy(alpha = 0.2f))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = if (isSelected) "ACTIF" else "TESTER",
-                                        color = chipColor,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
+                            Text(
+                                text = "Jitter ${jitterMs} ms",
+                                color = NetSecondaryBlue,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }
@@ -664,9 +471,206 @@ fun DashboardScreen(
     }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Primary Contextual Action
+// The one button that matters most in each state.
+// ─────────────────────────────────────────────────────────────────────────────
+
 @Composable
-fun MetricMetricCard(
-    title: String,
+private fun PrimaryContextualAction(
+    connectivityState: ConnectivityState,
+    statusColor: Color,
+    onReportTechnician: () -> Unit,
+    onOpenIncidentReport: () -> Unit,
+    onNavigateToModem3D: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AnimatedContent(
+        targetState = connectivityState,
+        transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(250)) },
+        label = "primaryAction",
+        modifier = modifier
+    ) { state ->
+        when (state) {
+            ConnectivityState.ONLINE -> {
+                // When healthy: offer a forward-looking action, not crisis management
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onNavigateToModem3D),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = NetCardSurface),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, NetCardBorder)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(NetSecondaryBlue.copy(alpha = 0.10f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Router, contentDescription = null, tint = NetSecondaryBlue, modifier = Modifier.size(20.dp))
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Column {
+                                Text("Visualiser le Modem 3D", color = NetTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                Text("Diagnostics avancés en temps réel", color = NetTextMuted, fontSize = 12.sp)
+                            }
+                        }
+                        Icon(Icons.Default.ArrowForwardIos, contentDescription = null, tint = NetTextMuted, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+
+            ConnectivityState.DEGRADED, ConnectivityState.NO_INTERNET -> {
+                // When degraded: show both options, primary being "report"
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilledTonalButton(
+                        onClick = onReportTechnician,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = NetWarningAmber.copy(alpha = 0.12f),
+                            contentColor = NetWarningAmber
+                        )
+                    ) {
+                        Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("Signaler au Technicien", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
+                    FilledTonalButton(
+                        onClick = onOpenIncidentReport,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = NetCardSurface,
+                            contentColor = NetTextSecondary
+                        )
+                    ) {
+                        Icon(Icons.Default.NetworkCheck, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("Exporter le Rapport d'Incident", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    }
+                }
+            }
+
+            ConnectivityState.OFFLINE -> {
+                // When completely offline: single unambiguous primary CTA
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilledTonalButton(
+                        onClick = onReportTechnician,
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = NetAlertRed,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Icon(Icons.Default.FlashOn, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("Contacter un Technicien Maintenant", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    }
+                    FilledTonalButton(
+                        onClick = onOpenIncidentReport,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = NetCardSurface,
+                            contentColor = NetTextSecondary
+                        )
+                    ) {
+                        Icon(Icons.Default.NetworkCheck, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("Générer le Rapport d'Incident", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    }
+                }
+            }
+
+            ConnectivityState.CONNECTING, ConnectivityState.UNKNOWN -> {
+                // État transitoire — pas d'action contextuelle affichée
+            }
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Metric Pill Row — compact, non-overwhelming network stats strip
+// ─────────────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun MetricPillRow(
+    latencyMs: Int,
+    jitterMs: Int,
+    packetLoss: Double,
+    isOnline: Boolean,
+    hasFirstMeasurement: Boolean,
+    metricsUnavailable: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    // "—" indique "pas encore mesuré" ou métriques invalides. "N/A" indique "hors ligne".
+    val notMeasuredYet = isOnline && !hasFirstMeasurement
+    // Si le réseau est perdu, ne jamais afficher les anciennes valeurs comme actuelles
+    val showUnavailable = metricsUnavailable || !isOnline
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        MetricPill(
+            label = "Ping",
+            value = when {
+                showUnavailable -> "—"
+                notMeasuredYet  -> "—"
+                else            -> "${latencyMs}ms"
+            },
+            color = when {
+                showUnavailable -> NetTextMuted
+                notMeasuredYet  -> NetTextMuted
+                latencyMs < 50  -> NetOnlineGreen
+                latencyMs < 150 -> NetWarningAmber
+                else            -> NetAlertRed
+            },
+            modifier = Modifier.weight(1f)
+        )
+        MetricPill(
+            label = "Jitter",
+            value = when {
+                showUnavailable -> "—"
+                notMeasuredYet  -> "—"
+                else            -> "${jitterMs}ms"
+            },
+            color = if (!showUnavailable && hasFirstMeasurement) NetSecondaryBlue else NetTextMuted,
+            modifier = Modifier.weight(1f)
+        )
+        MetricPill(
+            label = "Perte",
+            value = when {
+                showUnavailable -> "—"
+                notMeasuredYet  -> "—"
+                else            -> "${packetLoss.toInt()}%"
+            },
+            color = when {
+                showUnavailable  -> NetTextMuted
+                notMeasuredYet   -> NetTextMuted
+                packetLoss == 0.0 -> NetOnlineGreen
+                packetLoss < 5.0  -> NetWarningAmber
+                else              -> NetAlertRed
+            },
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun MetricPill(
+    label: String,
     value: String,
     color: Color,
     modifier: Modifier = Modifier
@@ -675,25 +679,273 @@ fun MetricMetricCard(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = NetCardSurface),
-        border = androidx.compose.foundation.BorderStroke(1.dp, NetCardBorder)
+        border = androidx.compose.foundation.BorderStroke(1.dp, NetCardBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(vertical = 14.dp, horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = title,
-                color = NetTextMuted,
+                text = value,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = color
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = label,
                 fontSize = 11.sp,
+                color = NetTextMuted,
                 fontWeight = FontWeight.Medium
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = value,
-                color = color,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.ExtraBold
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Latency Chart Card — live sparkline, not overwhelming
+// ─────────────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun LatencyChartCard(
+    pingHistory: List<Int>,
+    isOnline: Boolean,
+    statusColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = NetCardSurface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, NetCardBorder)
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Latence Réseau",
+                        color = NetTextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = "Historique temps réel (ms)",
+                        color = NetTextMuted,
+                        fontSize = 12.sp
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(NetPrimaryCyan.copy(alpha = 0.07f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "LIVE · 3s",
+                        color = NetPrimaryCyan,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Latency sparkline chart
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(80.dp)
+            ) {
+                val history = pingHistory.map { it.toFloat() }
+                if (history.size < 2) return@Canvas
+
+                val maxVal = (history.max() * 1.2f).coerceAtLeast(1f)
+                val minVal = 0f
+                val range = maxVal - minVal
+
+                val pts = history.mapIndexed { i, v ->
+                    Offset(
+                        x = i.toFloat() / (history.size - 1).coerceAtLeast(1) * size.width,
+                        y = size.height - ((v - minVal) / range * size.height)
+                    )
+                }
+
+                // Fill gradient under line
+                val fillPath = Path().apply {
+                    moveTo(pts.first().x, size.height)
+                    pts.forEach { lineTo(it.x, it.y) }
+                    lineTo(pts.last().x, size.height)
+                    close()
+                }
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        listOf(statusColor.copy(alpha = 0.15f), statusColor.copy(alpha = 0f)),
+                        startY = 0f,
+                        endY = size.height
+                    )
+                )
+
+                // Stroke line
+                val path = Path().apply {
+                    moveTo(pts.first().x, pts.first().y)
+                    pts.drop(1).forEach { lineTo(it.x, it.y) }
+                }
+                drawPath(
+                    path = path,
+                    color = statusColor,
+                    style = Stroke(width = 2.5f, cap = StrokeCap.Round)
+                )
+
+                // Terminal dot
+                pts.lastOrNull()?.let {
+                    drawCircle(color = statusColor, radius = 5f, center = it)
+                    drawCircle(color = Color.White, radius = 3f, center = it)
+                }
+            }
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Diagnostic Hint Card — shown only when a fault exists (progressive disclosure)
+// ─────────────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun DiagnosticHintCard(
+    connectivityState: ConnectivityState,
+    faultType: NetworkFaultType,
+    statusColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = statusColor.copy(alpha = 0.06f)
+        ),
+        border = androidx.compose.foundation.BorderStroke(1.dp, statusColor.copy(alpha = 0.18f))
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(statusColor.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.CellTower, contentDescription = null, tint = statusColor, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = "Diagnostic • ${connectivityState.displayLabel}",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = statusColor
+                )
+                Spacer(Modifier.height(4.dp))
+                // Afficher le message contextuel selon l'état réel détecté
+                val diagnosticText = when (connectivityState) {
+                    ConnectivityState.NO_INTERNET ->
+                        "Votre Wi-Fi fonctionne localement mais Internet est indisponible. " +
+                        "Le problème vient probablement de votre opérateur (WAN/FAI). " +
+                        "Vérifiez les voyants de votre modem."
+                    ConnectivityState.OFFLINE ->
+                        "Aucun réseau actif détecté. Vérifiez que le Wi-Fi est activé " +
+                        "ou que vous avez une connexion données mobiles."
+                    ConnectivityState.DEGRADED ->
+                        "La connexion est active mais les performances sont dégradées. " +
+                        faultType.recommendedFix
+                    else -> faultType.recommendedFix
+                }
+                Text(
+                    text = diagnosticText,
+                    fontSize = 13.sp,
+                    color = NetTextSecondary,
+                    lineHeight = 19.sp
+                )
+            }
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Quick Action Row — secondary navigation, visually lower priority
+// ─────────────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun QuickActionRow(
+    onNavigateToSpeedTest: () -> Unit,
+    onNavigateToModem3D: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = "Outils Réseau",
+            color = NetTextMuted,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            QuickActionTile(
+                icon = Icons.Default.Speed,
+                label = "Test Débit",
+                description = "Mesure téléchargement & upload",
+                onClick = onNavigateToSpeedTest,
+                modifier = Modifier.weight(1f)
             )
+            QuickActionTile(
+                icon = Icons.Default.Router,
+                label = "Modem 3D",
+                description = "Vue détaillée de l'équipement",
+                onClick = onNavigateToModem3D,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickActionTile(
+    icon: ImageVector,
+    label: String,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = NetCardSurface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, NetCardBorder)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(NetSecondaryBlue.copy(alpha = 0.09f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = NetSecondaryBlue, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(label, color = NetTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Spacer(Modifier.height(2.dp))
+            Text(description, color = NetTextMuted, fontSize = 11.sp, lineHeight = 15.sp)
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.example.api
 
+import com.example.BuildConfig
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import okhttp3.OkHttpClient
@@ -9,7 +10,16 @@ import retrofit2.converter.moshi.MoshiConverterFactory
 import java.util.concurrent.TimeUnit
 
 object DjangoApiClient {
-    var baseUrl: String = "https://netguard-admin.example.com/"
+    /**
+     * Default backend URL — read from BuildConfig at compile time.
+     *
+     * Debug and release builds use the deployed backend by default.
+     * Override with NETGUARD_DEBUG_URL or NETGUARD_PROD_URL for local development.
+     *
+     * Override at runtime via SharedPreferences "django_url" key (set in registration screen).
+     * This allows field technicians / QA team to point to staging without a new APK build.
+     */
+    var baseUrl: String = BuildConfig.NETGUARD_BACKEND_URL
         private set
 
     private val moshi = Moshi.Builder()
@@ -17,7 +27,8 @@ object DjangoApiClient {
         .build()
 
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
-        level = HttpLoggingInterceptor.Level.BODY
+        // Never print Firebase ID tokens or Django JWT response bodies to Logcat.
+        level = HttpLoggingInterceptor.Level.BASIC
     }
 
     private val okHttpClient = OkHttpClient.Builder()

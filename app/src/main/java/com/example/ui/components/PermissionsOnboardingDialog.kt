@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sms
-import androidx.compose.material.icons.filled.Window
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -68,7 +67,6 @@ import com.example.ui.theme.NetSecondaryBlue
 import com.example.ui.theme.NetTextMuted
 import com.example.ui.theme.NetTextPrimary
 import com.example.ui.theme.NetTextSecondary
-import com.example.util.NetGuardOverlayManager
 
 /**
  * Utility function to check if all required application permissions are granted.
@@ -102,9 +100,7 @@ fun PermissionsOnboardingDialog(
             } else true
         )
     }
-    var hasOverlay by remember {
-        mutableStateOf(NetGuardOverlayManager.hasOverlayPermission(context))
-    }
+
 
     // Permission launcher for system runtime permissions
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -185,8 +181,8 @@ fun PermissionsOnboardingDialog(
                 PermissionCardItem(
                     icon = Icons.Default.LocationOn,
                     iconColor = NetOnlineGreen,
-                    title = "Localisation GPS & Wi-Fi",
-                    description = "Détection du signal Wi-Fi du modem et coordonnées précises pour le dépannage.",
+                    title = "Localisation (SSID Wi-Fi)",
+                    description = "Obligatoire sous Android pour lire le nom (SSID) de votre réseau Wi-Fi NetGuard.",
                     isGranted = hasGps
                 )
 
@@ -213,18 +209,6 @@ fun PermissionsOnboardingDialog(
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
-
-                // Permission Item 4: Overlay Display
-                PermissionCardItem(
-                    icon = Icons.Default.Window,
-                    iconColor = Color(0xFFFFB74D),
-                    title = "Affichage en Superposition",
-                    description = "Affichage des fenêtres d'urgence au-dessus des autres applications lors des pannes.",
-                    isGranted = hasOverlay,
-                    onGrantClick = {
-                        NetGuardOverlayManager.requestOverlayPermission(context)
-                    }
-                )
 
                 Spacer(modifier = Modifier.height(24.dp))
 

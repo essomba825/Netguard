@@ -1,6 +1,11 @@
 package com.example.ui
 
 import android.widget.Toast
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -12,15 +17,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Router
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
@@ -51,9 +64,10 @@ import androidx.compose.ui.unit.sp
 import com.example.model.NetworkFaultType
 import com.example.ui.components.IncidentReportDialog
 import com.example.ui.components.OutageAlertPopupDialog
-import com.example.ui.components.OverlayPermissionPromptDialog
 import com.example.ui.components.PermissionsOnboardingDialog
+import com.example.ui.components.SimulationScenariosDialog
 import com.example.ui.components.hasAllRequiredPermissions
+import com.example.ui.profile.CustomerProfileScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.DjangoRegistrationScreen
 import com.example.ui.screens.Modem3DVisualScreen
@@ -70,12 +84,15 @@ import com.example.ui.theme.NetTextMuted
 import com.example.ui.theme.NetTextPrimary
 import com.example.ui.theme.NetTextSecondary
 import com.example.ui.theme.NetWarningAmber
-import com.example.util.NetGuardOverlayManager
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
-    viewModel: NetworkMonitorViewModel
+    viewModel: NetworkMonitorViewModel,
+    googleDisplayName: String? = null,
+    googlePhoneNumber: String? = null,
+    googleEmail: String? = null,
+    onSignOut: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val outages by viewModel.allOutages.collectAsState()
@@ -85,8 +102,10 @@ fun MainScreen(
     val context = LocalContext.current
     var currentTab by remember { mutableStateOf(0) }
     var showSimMenu by remember { mutableStateOf(false) }
-    var showOverlayPermissionPrompt by remember { mutableStateOf(!NetGuardOverlayManager.hasOverlayPermission(context)) }
-    var showPermissionsOnboarding by remember { mutableStateOf(!hasAllRequiredPermissions(context)) }
+    var showSimulationDialog by remember { mutableStateOf(false) }
+    var showPermissionsOnboarding by remember {
+        mutableStateOf(!hasAllRequiredPermissions(context))
+    }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(uiState.userNotificationMessage) {
@@ -94,6 +113,45 @@ fun MainScreen(
             snackbarHostState.showSnackbar(msg)
             viewModel.clearNotificationMessage()
         }
+    }
+
+    BackHandler(
+        enabled = uiState.showDjangoRegistrationDialog && uiState.isRegisteredWithDjango,
+        onBack = viewModel::dismissRegistrationDialog
+    )
+
+    // Registration replaces the app surface so the dashboard never flashes
+    // behind a modal during a new user's first session.
+    if (uiState.showDjangoRegistrationDialog) {
+        val initialProfile = uiState.clientProfile ?: com.example.model.ClientProfileData(
+            clientName = googleDisplayName.orEmpty(),
+            city = "",
+            neighborhood = "",
+            phone = googlePhoneNumber.orEmpty(),
+            latitude = 0.0,
+            longitude = 0.0
+        )
+        if (uiState.isRegisteredWithDjango) {
+            CustomerProfileScreen(
+                initialProfile = initialProfile,
+                googleAccountEmail = googleEmail,
+                isUpdating = uiState.isRegistering,
+                backendErrorMessage = uiState.registrationErrorMessage,
+                onUpdate = viewModel::saveClientRegistration,
+                onBack = viewModel::dismissRegistrationDialog
+            )
+        } else {
+            DjangoRegistrationScreen(
+                initialProfile = initialProfile,
+                isAlreadyRegistered = false,
+                isRegistering = uiState.isRegistering,
+                backendErrorMessage = uiState.registrationErrorMessage,
+                googleAccountEmail = googleEmail,
+                onCompleteRegistration = viewModel::saveClientRegistration,
+                onDismissRequest = viewModel::dismissRegistrationDialog
+            )
+        }
+        return
     }
 
     Scaffold(
@@ -151,19 +209,14 @@ fun MainScreen(
 
                     DropdownMenu(
                         expanded = showSimMenu,
-                        onDismissRequest = { showSimMenu = false }
+                        onDismissRequest = { showSimMenu = false },
+                        containerColor = NetCardSurface
                     ) {
                         DropdownMenuItem(
-                            text = { Text("🛡️ Autorisations & Permissions App", color = NetPrimaryCyan, fontWeight = FontWeight.Bold, fontSize = 13.sp) },
-                            onClick = {
-                                showSimMenu = false
-                                showPermissionsOnboarding = true
+                            leadingIcon = {
+                                Icon(Icons.Default.Person, contentDescription = null, tint = NetPrimaryCyan, modifier = Modifier.size(18.dp))
                             },
-                            modifier = Modifier.testTag("menu_permissions_item")
-                        )
-
-                        DropdownMenuItem(
-                            text = { Text("📋 Enregistrement Client & Django Backend", color = NetPrimaryCyan, fontWeight = FontWeight.Bold, fontSize = 13.sp) },
+                            text = { Text("Mon profil & Wi-Fi supervisé", color = NetTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
                             onClick = {
                                 showSimMenu = false
                                 viewModel.showRegistrationDialog()
@@ -172,40 +225,99 @@ fun MainScreen(
                         )
 
                         DropdownMenuItem(
-                            text = { Text("🔔 Configurer Alertes Hors-App", color = NetTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
+                            leadingIcon = {
+                                Icon(Icons.Default.Speed, contentDescription = null, tint = NetPrimaryCyan, modifier = Modifier.size(18.dp))
+                            },
+                            text = { Text("Lancer un test de débit", color = NetTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
                             onClick = {
                                 showSimMenu = false
-                                if (NetGuardOverlayManager.hasOverlayPermission(context)) {
-                                    NetGuardOverlayManager.requestOverlayPermission(context)
+                                currentTab = 2
+                            },
+                            modifier = Modifier.testTag("menu_speed_test_item")
+                        )
+
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(Icons.Default.SupportAgent, contentDescription = null, tint = NetWarningAmber, modifier = Modifier.size(18.dp))
+                            },
+                            text = { Text("Contacter le support / Signaler", color = NetTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
+                            onClick = {
+                                showSimMenu = false
+                                viewModel.openChannelSelection()
+                            },
+                            modifier = Modifier.testTag("menu_support_item")
+                        )
+
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(Icons.Default.Security, contentDescription = null, tint = NetSecondaryBlue, modifier = Modifier.size(18.dp))
+                            },
+                            text = { Text("Autorisations de l'application", color = NetTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
+                            onClick = {
+                                showSimMenu = false
+                                showPermissionsOnboarding = true
+                            },
+                            modifier = Modifier.testTag("menu_permissions_item")
+                        )
+
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(Icons.Default.Notifications, contentDescription = null, tint = NetSecondaryBlue, modifier = Modifier.size(18.dp))
+                            },
+                            text = { Text("Paramètres des notifications", color = NetTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
+                            onClick = {
+                                showSimMenu = false
+                                val notificationSettings = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                                 } else {
-                                    showOverlayPermissionPrompt = true
-                                }
+                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                                }).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(notificationSettings)
                             },
                             modifier = Modifier.testTag("menu_overlay_perm_item")
                         )
 
-                        NetworkFaultType.values().forEach { fault ->
-                            val textColor = when (fault) {
-                                NetworkFaultType.NONE_ONLINE -> NetOnlineGreen
-                                NetworkFaultType.ISP_OUTAGE, NetworkFaultType.POWER_OUTAGE, NetworkFaultType.MODEM_OVERHEAT -> NetAlertRed
-                                else -> NetWarningAmber
-                            }
-                            val prefix = when (fault) {
-                                NetworkFaultType.NONE_ONLINE -> "✅ "
-                                NetworkFaultType.POWER_OUTAGE -> "⚡ "
-                                NetworkFaultType.MODEM_OVERHEAT -> "🔥 "
-                                else -> "⚠️ "
-                            }
+                        HorizontalDivider(color = NetCardBorder)
 
-                            DropdownMenuItem(
-                                text = { Text("$prefix${fault.title}", color = textColor, fontWeight = FontWeight.Bold, fontSize = 13.sp) },
-                                onClick = {
-                                    showSimMenu = false
-                                    viewModel.triggerSimulatedFault(fault)
-                                },
-                                modifier = Modifier.testTag("sim_${fault.name.lowercase()}")
-                            )
-                        }
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(Icons.Default.Science, contentDescription = null, tint = NetSecondaryBlue, modifier = Modifier.size(18.dp))
+                            },
+                            text = { Text("Scénarios de test & simulation", color = NetSecondaryBlue, fontWeight = FontWeight.Bold, fontSize = 13.sp) },
+                            onClick = {
+                                showSimMenu = false
+                                showSimulationDialog = true
+                            },
+                            modifier = Modifier.testTag("menu_open_simulations_item")
+                        )
+
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = NetOnlineGreen, modifier = Modifier.size(18.dp))
+                            },
+                            text = { Text("Revenir à la normale", color = NetOnlineGreen, fontWeight = FontWeight.Bold, fontSize = 13.sp) },
+                            onClick = {
+                                showSimMenu = false
+                                viewModel.triggerSimulatedFault(NetworkFaultType.NONE_ONLINE)
+                                viewModel.toggleLiveMode(true)
+                            },
+                            modifier = Modifier.testTag("menu_reset_normal_item")
+                        )
+
+                        HorizontalDivider(color = NetCardBorder)
+
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = NetAlertRed, modifier = Modifier.size(18.dp))
+                            },
+                            text = { Text("Se déconnecter", color = NetAlertRed, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) },
+                            onClick = {
+                                showSimMenu = false
+                                onSignOut()
+                            },
+                            modifier = Modifier.testTag("menu_sign_out_item")
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -291,7 +403,7 @@ fun MainScreen(
                     uiState = uiState,
                     onNavigateToSpeedTest = { currentTab = 2 },
                     onNavigateToModem3D = { currentTab = 1 },
-                    onReportTechnician = { viewModel.reportTicketToTechnicians() },
+                    onReportTechnician = { viewModel.openChannelSelection() },
                     onSimulateFault = { fault -> viewModel.triggerSimulatedFault(fault) },
                     onOpenIncidentReport = { viewModel.openIncidentReport() },
                     onToggleLiveMode = { enableLive -> viewModel.toggleLiveMode(enableLive) },
@@ -322,7 +434,10 @@ fun MainScreen(
                     message = uiState.outagePopupMessage,
                     timestampFormatted = uiState.outageTimestampFormatted,
                     onDismiss = { viewModel.dismissPopup() },
-                    onReportTechnician = { viewModel.reportTicketToTechnicians() },
+                    onReportTechnician = {
+                        viewModel.dismissPopup()
+                        viewModel.openChannelSelection()
+                    },
                     onInspectModem = {
                         viewModel.dismissPopup()
                         currentTab = 1 // Navigate to 3D modem view
@@ -335,7 +450,6 @@ fun MainScreen(
             if (uiState.showIncidentReportDialog) {
                 IncidentReportDialog(
                     faultType = uiState.faultType,
-                    activeModem = uiState.activeModemModel,
                     latencyMs = uiState.latencyMs,
                     packetLossPct = uiState.packetLossPct,
                     outagesHistory = outages,
@@ -344,8 +458,31 @@ fun MainScreen(
                 )
             }
 
-            // Permissions Onboarding Dialog on Launch
-            if (showPermissionsOnboarding && !uiState.showDjangoRegistrationDialog) {
+            // Channel Selection Dialog (SMS, WhatsApp, Hotline, Ticket)
+            if (uiState.showChannelSelectionDialog) {
+                com.example.ui.components.ChannelSelectionDialog(
+                    faultType = uiState.faultType,
+                    clientCode = uiState.clientProfile?.clientCode ?: "",
+                    onDismiss = { viewModel.closeChannelSelection() },
+                    onCreateBackendTicket = { viewModel.reportTicketToTechnicians() }
+                )
+            }
+
+            // Simulation Scenarios Modal
+            if (showSimulationDialog) {
+                SimulationScenariosDialog(
+                    activeFault = uiState.faultType,
+                    onSelectScenario = { fault -> viewModel.triggerSimulatedFault(fault) },
+                    onResetToNormal = {
+                        viewModel.triggerSimulatedFault(NetworkFaultType.NONE_ONLINE)
+                        viewModel.toggleLiveMode(true)
+                    },
+                    onDismiss = { showSimulationDialog = false }
+                )
+            }
+
+            // Ask for monitoring permissions once account setup is complete.
+            if (showPermissionsOnboarding) {
                 PermissionsOnboardingDialog(
                     onDismiss = { showPermissionsOnboarding = false },
                     onAllPermissionsGranted = {
@@ -355,32 +492,6 @@ fun MainScreen(
                 )
             }
 
-            // Overlay Permission Prompt Dialog on Launch
-            if (showOverlayPermissionPrompt && !NetGuardOverlayManager.hasOverlayPermission(context) && !uiState.showDjangoRegistrationDialog && !showPermissionsOnboarding) {
-                OverlayPermissionPromptDialog(
-                    onDismiss = { showOverlayPermissionPrompt = false }
-                )
-            }
-
-            // Django Registration Dedicated Full-Screen Onboarding Modal
-            if (uiState.showDjangoRegistrationDialog) {
-                androidx.compose.ui.window.Dialog(
-                    onDismissRequest = { viewModel.dismissRegistrationDialog() },
-                    properties = androidx.compose.ui.window.DialogProperties(
-                        usePlatformDefaultWidth = false,
-                        decorFitsSystemWindows = false
-                    )
-                ) {
-                    DjangoRegistrationScreen(
-                        initialProfile = uiState.clientProfile,
-                        isAlreadyRegistered = uiState.isRegisteredWithDjango,
-                        onCompleteRegistration = { profile ->
-                            viewModel.saveClientRegistration(profile)
-                        },
-                        onDismissRequest = { viewModel.dismissRegistrationDialog() }
-                    )
-                }
-            }
         }
     }
 }

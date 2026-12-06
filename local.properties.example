@@ -1,0 +1,14 @@
+# NetGuard Android — Overrides développeur (NE PAS committer ce fichier dans git)
+# Copier ce fichier en local.properties et renseigner vos valeurs.
+#
+# NETGUARD_DEBUG_URL : URL du backend Django de développement (optionnel)
+#   - Emulateur Android : http://10.0.2.2:8000/
+#   - Appareil physique sur le même réseau Wi-Fi : http://192.168.X.X:8000/
+#   - Défaut si non renseigné : URL de production ci-dessous
+#
+# NETGUARD_PROD_URL : URL du serveur Django de production
+#   - Exemple : https://pelou.isroot.in:8444/
+#   - Défaut si non renseigné : https://pelou.isroot.in:8444/
+
+NETGUARD_DEBUG_URL=https://pelou.isroot.in:8444/
+NETGUARD_PROD_URL=https://pelou.isroot.in:8444/

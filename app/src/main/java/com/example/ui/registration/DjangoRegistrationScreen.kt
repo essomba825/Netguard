@@ -62,8 +62,11 @@ import com.example.ui.theme.NetCardSurface
 import com.example.ui.theme.NetDarkBackground
 import com.example.ui.theme.NetSecondaryBlue
 import com.example.ui.theme.NetTextMuted
+import com.example.ui.theme.NetTextPrimary
 import com.example.ui.theme.NetWarningAmber
+import com.example.BuildConfig
 import com.example.util.LocationUtils
+import com.example.util.WifiDetector
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
 @Composable
@@ -72,6 +75,9 @@ fun DjangoRegistrationScreen(
     isAlreadyRegistered: Boolean,
     onCompleteRegistration: (ClientProfileData) -> Unit,
     onDismissRequest: () -> Unit,
+    isRegistering: Boolean = false,
+    backendErrorMessage: String? = null,
+    googleAccountEmail: String? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -94,11 +100,21 @@ fun DjangoRegistrationScreen(
         )
     }
 
+    // URL du backend Django — prend la valeur sauvegardée par l'utilisateur si elle existe,
+    // sinon retombe sur BuildConfig.NETGUARD_BACKEND_URL (configuré dans local.properties ou CI).
+    // En debug : http://10.0.2.2:8000/ (émulateur) ou http://IP_LAN:8000/ (appareil physique).
     var djangoBackendUrl by remember {
-        mutableStateOf(initialProfile?.djangoBackendUrl ?: "https://netguard-admin.example.com/")
+        mutableStateOf(initialProfile?.djangoBackendUrl?.takeIf { it.isNotBlank() } ?: BuildConfig.NETGUARD_BACKEND_URL)
     }
 
-    var isSubmitting by remember { mutableStateOf(false) }
+    // SSID Wi-Fi Supervisé configuré — initialisé sur le Wi-Fi actuellement connecté ou le profil précédent
+    val currentWifi = remember { WifiDetector.getConnectedWifiInfo(context) }
+    var supervisedSsid by remember {
+        val detectedSsid = if (currentWifi.isWifiConnected && currentWifi.ssid != "SSID indisponible") currentWifi.ssid else ""
+        mutableStateOf(initialProfile?.supervisedSsid?.takeIf { it.isNotBlank() } ?: detectedSsid)
+    }
+
+    val isSubmitting = isRegistering
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     // GPS Launcher
@@ -193,7 +209,24 @@ fun DjangoRegistrationScreen(
                                 errorMessage = null
                                 currentStep = 3
                             } else {
-                                isSubmitting = true
+                                // Valider l'URL avant soumission
+                                val trimmedUrl = djangoBackendUrl.trim()
+                                if (trimmedUrl.isBlank()) {
+                                    errorMessage = "L'URL du serveur Django est obligatoire."
+                                    return@Button
+                                }
+                                val isValidUrl = trimmedUrl.startsWith("http://") || trimmedUrl.startsWith("https://")
+                                if (!isValidUrl) {
+                                    errorMessage = "URL invalide. Exemples valides :\nhttp://10.0.2.2:8000\nhttp://192.168.1.50:8000\nhttps://api.mondomaine.com"
+                                    return@Button
+                                }
+                                if (supervisedSsid.trim().isBlank()) {
+                                    errorMessage = "Le SSID Wi-Fi du modem client est obligatoire. Si Android ne le détecte pas, saisissez le nom du réseau manuellement."
+                                    return@Button
+                                }
+                                 // Normaliser : enlever le slash final puis rajouter exactement un
+                                val normalizedUrl = trimmedUrl.trimEnd('/') + "/"
+
                                 val lat = latitudeText.toDoubleOrNull() ?: 4.0511
                                 val lng = longitudeText.toDoubleOrNull() ?: 9.7679
 
@@ -205,7 +238,8 @@ fun DjangoRegistrationScreen(
                                     latitude = lat,
                                     longitude = lng,
                                     clientCode = clientCode,
-                                    djangoBackendUrl = djangoBackendUrl.trim()
+                                    djangoBackendUrl = normalizedUrl,
+                                    supervisedSsid = supervisedSsid.trim()
                                 )
                                 onCompleteRegistration(profile)
                             }
@@ -245,6 +279,32 @@ fun DjangoRegistrationScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 24.dp)
         ) {
+            if (!googleAccountEmail.isNullOrBlank()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = NetCardSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, NetCardBorder)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = "Compte Google connecté",
+                            color = NetTextMuted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = googleAccountEmail,
+                            color = NetTextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
+            // Erreur de validation formulaire (orange)
             if (errorMessage != null) {
                 Box(
                     modifier = Modifier
@@ -266,6 +326,31 @@ fun DjangoRegistrationScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(24.dp))
+            }
+
+            // Erreur de connexion backend (rouge — timeout, HTTP 4xx/5xx, connexion refusée)
+            if (backendErrorMessage != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(com.example.ui.theme.NetAlertRed.copy(alpha = 0.13f))
+                        .border(1.dp, com.example.ui.theme.NetAlertRed, RoundedCornerShape(18.dp))
+                        .padding(18.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Default.Shield, contentDescription = null, tint = com.example.ui.theme.NetAlertRed, modifier = Modifier.size(24.dp))
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Text(
+                            text = backendErrorMessage,
+                            color = com.example.ui.theme.NetAlertRed,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 19.sp
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
             }
 
             AnimatedContent(
@@ -317,7 +402,9 @@ fun DjangoRegistrationScreen(
                         longitudeText = longitudeText,
                         clientCode = clientCode,
                         djangoBackendUrl = djangoBackendUrl,
-                        onDjangoBackendUrlChange = { djangoBackendUrl = it }
+                        onDjangoBackendUrlChange = { djangoBackendUrl = it },
+                        supervisedSsid = supervisedSsid,
+                        onSupervisedSsidChange = { supervisedSsid = it }
                     )
                 }
             }

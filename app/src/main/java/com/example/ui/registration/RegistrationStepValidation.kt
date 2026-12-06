@@ -46,6 +46,8 @@ import com.example.ui.theme.NetTextMuted
 import com.example.ui.theme.NetTextPrimary
 import com.example.ui.theme.NetTextSecondary
 
+import androidx.compose.material.icons.filled.Wifi
+
 @Composable
 fun RegistrationStepValidation(
     clientName: String,
@@ -57,6 +59,8 @@ fun RegistrationStepValidation(
     clientCode: String,
     djangoBackendUrl: String,
     onDjangoBackendUrlChange: (String) -> Unit,
+    supervisedSsid: String,
+    onSupervisedSsidChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -112,6 +116,27 @@ fun RegistrationStepValidation(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("screen_input_django_url"),
+                    shape = RoundedCornerShape(16.dp),
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = NetSecondaryBlue,
+                        unfocusedBorderColor = NetCardBorder,
+                        focusedTextColor = NetTextPrimary,
+                        unfocusedTextColor = NetTextPrimary
+                    )
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                OutlinedTextField(
+                    value = supervisedSsid,
+                    onValueChange = onSupervisedSsidChange,
+                    label = { Text("SSID Wi-Fi Supervisé (Nom du réseau)", color = NetTextMuted, fontSize = 13.sp) },
+                    leadingIcon = { Icon(Icons.Default.Wifi, contentDescription = null, tint = NetSecondaryBlue) },
+                    placeholder = { Text("Ex: Mon_Wifi_Home", color = NetTextMuted.copy(alpha = 0.6f)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("screen_input_supervised_ssid"),
                     shape = RoundedCornerShape(16.dp),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(

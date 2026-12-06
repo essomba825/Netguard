@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Crisp rounded email badge (Gmail-inspired colors) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M8,10h32c2.21,0 4,1.79 4,4v20c0,2.21 -1.79,4 -4,4H8c-2.21,0 -4,-1.79 -4,-4V14C4,11.79 5.79,10 8,10z" />
+    <!-- Left blue pillar -->
+    <path
+        android:fillColor="#4285F4"
+        android:pathData="M4,14v20c0,2.21 1.79,4 4,4h4V22L4,16V14z" />
+    <!-- Right green pillar -->
+    <path
+        android:fillColor="#34A853"
+        android:pathData="M44,14v20c0,2.21 -1.79,4 -4,4h-4V22l8,-6V14z" />
+    <!-- Top-right yellow flap -->
+    <path
+        android:fillColor="#FBBC05"
+        android:pathData="M36,22l8,-6v-2c0,-2.21 -1.79,-4 -4,-4h-1.5L24,21.5L36,22z" />
+    <!-- Red M-flap -->
+    <path
+        android:fillColor="#EA4335"
+        android:pathData="M4,14c0,-2.21 1.79,-4 4,-4h1.5L24,21.5L38.5,10H40c2.21,0 4,1.79 4,4l-8,6L24,29L12,20L4,14z" />
+    <!-- Dark red left corner accent -->
+    <path
+        android:fillColor="#C5221F"
+        android:pathData="M4,14v2l8,6v-2L4,14z" />
+</vector>

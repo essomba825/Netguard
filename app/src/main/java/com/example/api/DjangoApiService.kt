@@ -25,6 +25,26 @@ data class ClientRegistrationResponse(
     val is_active: Boolean = true
 )
 
+data class GoogleLoginRequest(val id_token: String)
+
+data class DjangoUser(
+    val id: String,
+    val email: String,
+    val full_name: String,
+    val role: String,
+    val phone_number: String = "",
+    val region: String = "",
+    val has_completed_onboarding: Boolean = false
+)
+
+data class GoogleLoginResponse(
+    val access: String,
+    val refresh: String,
+    val user: DjangoUser,
+    val client_code: String? = null,
+    val profile_complete: Boolean = false
+)
+
 data class TelemetryHeartbeatRequest(
     val client_code: String,
     val client_name: String,
@@ -46,8 +66,12 @@ data class TelemetryHeartbeatResponse(
 interface DjangoApiService {
     @POST("api/v1/clients/register/")
     suspend fun registerClient(
-        @Body request: ClientRegistrationRequest
+        @Body request: ClientRegistrationRequest,
+        @retrofit2.http.Header("Authorization") authorization: String? = null
     ): Response<ClientRegistrationResponse>
+
+    @POST("api/v1/auth/google/")
+    suspend fun googleLogin(@Body request: GoogleLoginRequest): Response<GoogleLoginResponse>
 
     @POST("api/v1/telemetry/heartbeat/")
     suspend fun sendHeartbeat(

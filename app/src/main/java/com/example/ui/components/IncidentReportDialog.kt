@@ -1,14 +1,16 @@
 package com.example.ui.components
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,24 +25,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Router
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SupportAgent
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -60,10 +58,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -71,10 +71,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.R
 import com.example.data.OutageLog
 import com.example.data.TechnicianTicket
 import com.example.model.NetworkFaultType
-import com.example.model.RouterHardwareModel
 import com.example.ui.theme.NetAlertRed
 import com.example.ui.theme.NetCardBorder
 import com.example.ui.theme.NetCardSurface
@@ -90,7 +90,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// Diagnostic codes and optical attenuation for technical details
+// Diagnostic codes used in incident reports
 val NetworkFaultType.errorCode: String
     get() = when (this) {
         NetworkFaultType.NONE_ONLINE -> "SYS_NOMINAL_10G"
@@ -104,19 +104,9 @@ val NetworkFaultType.errorCode: String
         NetworkFaultType.ETHERNET_CABLE_FAULT -> "ERR_ETH_PHY_LINK_BRIDE_10M"
     }
 
-val NetworkFaultType.opticalAttenuation: String
-    get() = when (this) {
-        NetworkFaultType.NONE_ONLINE -> "-18.2 dBm (Signal Optique Normal)"
-        NetworkFaultType.FIBER_SIGNAL_LOW -> "-28.5 dBm (Signal Optique Très Faible)"
-        NetworkFaultType.ISP_OUTAGE -> "-INF dBm (Signal Optique Interrompu)"
-        NetworkFaultType.POWER_OUTAGE -> "-INF dBm (Modem Non Alimenté)"
-        else -> "-19.1 dBm (Ligne Physique OK)"
-    }
-
 @Composable
 fun IncidentReportDialog(
     faultType: NetworkFaultType,
-    activeModem: RouterHardwareModel,
     latencyMs: Int,
     packetLossPct: Double,
     outagesHistory: List<OutageLog>,
@@ -128,78 +118,86 @@ fun IncidentReportDialog(
     val currentDateStr = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRENCH).format(Date())
     val ticketNumber = ticket?.ticketNumber ?: "RPT-FR-${(10000..99999).random()}"
 
-    // Default recipient is the Telecom Integrator number specified by user
     var smsRecipientNumber by remember { mutableStateOf("688137007") }
     var showTechnicalDetails by remember { mutableStateOf(false) }
 
-    // Short, clear SMS message for the technician
-    val compactSmsText = "[NETGUARD] INCIDENT #$ticketNumber\nBox: ${activeModem.name}\nPanne: ${faultType.title}\nCode: ${faultType.errorCode}\nPTO: PTO-83920-FI-42\nAtténuation: ${faultType.opticalAttenuation}"
+    val statusColor = when (faultType) {
+        NetworkFaultType.NONE_ONLINE -> NetOnlineGreen
+        NetworkFaultType.ISP_OUTAGE, NetworkFaultType.POWER_OUTAGE, NetworkFaultType.MODEM_OVERHEAT -> NetAlertRed
+        else -> NetWarningAmber
+    }
 
-    // Full detailed text report (for copy / export)
+    val latencyText = when {
+        latencyMs >= 999 -> "injoignable"
+        latencyMs > 0 -> "$latencyMs ms"
+        else -> "non disponible"
+    }
+    val packetLossText = if (packetLossPct.isFinite() && packetLossPct in 0.0..100.0) {
+        "${String.format(Locale.FRANCE, "%.1f", packetLossPct)} %"
+    } else {
+        "non disponible"
+    }
+    val networkMeasures = "Latence : $latencyText • Perte de paquets : $packetLossText"
+    val compactSmsText =
+        "[NetGuard] Signalement #$ticketNumber : ${faultType.title} (${faultType.errorCode}). Merci de vérifier ma connexion."
+
     val fullReportText = buildString {
-        appendLine("==================================================")
-        appendLine("📄 FICHE D'INCIDENT TECHNIQUE - NETGUARD PRO")
-        appendLine("==================================================")
-        appendLine("RÉFÉRENCE TICKET : $ticketNumber")
-        appendLine("HORODATAGE      : $currentDateStr")
-        appendLine("STATUT DIAGNOSTIC : ${faultType.severity} (${faultType.title})")
-        appendLine("--------------------------------------------------")
-        appendLine("1. ÉQUIPEMENT & LIGNE :")
-        appendLine(" - Equipement : ${activeModem.name} (${activeModem.provider})")
-        appendLine(" - Connexion  : ${activeModem.type}")
-        appendLine(" - Prise PTO  : PTO-83920-FI-42")
-        appendLine(" - Passerelle : 192.168.1.1 (WAN: 82.65.14.92)")
-        appendLine("--------------------------------------------------")
-        appendLine("2. MESURES OPTIQUES & RÉSEAU :")
-        appendLine(" - Code Erreur Réseau  : ${faultType.errorCode}")
-        appendLine(" - Atténuation Optique : ${faultType.opticalAttenuation}")
-        appendLine(" - Latence WAN         : ${if (latencyMs < 999) "$latencyMs ms" else "INJOIGNABLE"}")
-        appendLine(" - Perte de Paquets    : $packetLossPct %")
-        appendLine("--------------------------------------------------")
-        appendLine("3. DESCRIPTION DE LA PANNE :")
-        appendLine(" ${faultType.description}")
-        appendLine("--------------------------------------------------")
-        appendLine("4. CONSIGNES & ACTION RECOMMANDÉE :")
-        appendLine(" ${faultType.recommendedFix}")
-        appendLine("==================================================")
+        appendLine("Bonjour,")
+        appendLine("Je souhaite signaler une anomalie de connexion détectée par NetGuard.")
+        appendLine()
+        appendLine("Référence : $ticketNumber")
+        appendLine("Date : $currentDateStr")
+        appendLine("Priorité : ${faultType.severity}")
+        appendLine("Problème détecté : ${faultType.title} (${faultType.errorCode})")
+        appendLine("Mesures observées : $networkMeasures")
+        appendLine("Analyse initiale : ${faultType.description}")
+        appendLine("Action conseillée : ${faultType.recommendedFix}")
+        appendLine()
+        appendLine("Merci de vérifier la ligne d'accès et de me tenir informé(e) de la prise en charge.")
+        append("Ce diagnostic automatique reste à confirmer par un technicien.")
     }
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Card(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .padding(vertical = 16.dp)
                 .testTag("incident_report_dialog"),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = NetDarkBackground),
-            border = androidx.compose.foundation.BorderStroke(1.5.dp, NetPrimaryCyan)
+            shape = RoundedCornerShape(28.dp),
+            color = NetCardSurface,
+            shadowElevation = 20.dp,
+            border = BorderStroke(1.dp, NetCardBorder)
         ) {
             Column(
                 modifier = Modifier
                     .padding(20.dp)
                     .verticalScroll(rememberScrollState())
             ) {
-                // Top Header Bar
+                // ── Top Header Bar ─────────────────────────────────────────────
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(NetPrimaryCyan.copy(alpha = 0.2f)),
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(NetSecondaryBlue.copy(alpha = 0.10f))
+                                .border(1.dp, NetSecondaryBlue.copy(alpha = 0.25f), RoundedCornerShape(14.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.SupportAgent,
                                 contentDescription = null,
-                                tint = NetPrimaryCyan,
+                                tint = NetSecondaryBlue,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -221,26 +219,28 @@ fun IncidentReportDialog(
 
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.testTag("close_report_button")
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(NetDarkBackground)
+                            .testTag("close_report_button")
                     ) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Fermer", tint = NetTextMuted)
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Fermer",
+                            tint = NetTextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // User-Friendly Summary Card
+                // ── Diagnostic Summary Card ───────────────────────────────────
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = NetCardSurface),
-                    shape = RoundedCornerShape(16.dp),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        when (faultType) {
-                            NetworkFaultType.NONE_ONLINE -> NetOnlineGreen
-                            NetworkFaultType.ISP_OUTAGE, NetworkFaultType.POWER_OUTAGE, NetworkFaultType.MODEM_OVERHEAT -> NetAlertRed
-                            else -> NetWarningAmber
-                        }
-                    ),
+                    colors = CardDefaults.cardColors(containerColor = NetDarkBackground),
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -254,8 +254,10 @@ fun IncidentReportDialog(
                                     text = "RÉFÉRENCE DOSSIER",
                                     color = NetTextMuted,
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp
                                 )
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = ticketNumber,
                                     color = NetPrimaryCyan,
@@ -264,27 +266,17 @@ fun IncidentReportDialog(
                                 )
                             }
 
-                            // Simple Status Badge
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(
-                                        when (faultType) {
-                                            NetworkFaultType.NONE_ONLINE -> NetOnlineGreen.copy(alpha = 0.2f)
-                                            NetworkFaultType.ISP_OUTAGE, NetworkFaultType.POWER_OUTAGE -> NetAlertRed.copy(alpha = 0.2f)
-                                            else -> NetWarningAmber.copy(alpha = 0.2f)
-                                        }
-                                    )
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(statusColor.copy(alpha = 0.16f))
+                                    .border(1.dp, statusColor.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
                                     .padding(horizontal = 10.dp, vertical = 5.dp)
                             ) {
                                 Text(
                                     text = faultType.severity,
-                                    color = when (faultType) {
-                                        NetworkFaultType.NONE_ONLINE -> NetOnlineGreen
-                                        NetworkFaultType.ISP_OUTAGE, NetworkFaultType.POWER_OUTAGE -> NetAlertRed
-                                        else -> NetWarningAmber
-                                    },
-                                    fontSize = 12.sp,
+                                    color = statusColor,
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -292,7 +284,6 @@ fun IncidentReportDialog(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // Clear Human Description
                         Text(
                             text = faultType.title,
                             color = NetTextPrimary,
@@ -303,76 +294,82 @@ fun IncidentReportDialog(
                         Text(
                             text = faultType.description,
                             color = NetTextSecondary,
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             lineHeight = 18.sp
                         )
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                        // Recommandation simple
-                        Box(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(NetDarkBackground)
-                                .padding(10.dp)
+                                .border(1.dp, NetCardBorder, RoundedCornerShape(12.dp))
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = NetPrimaryCyan,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = faultType.recommendedFix,
-                                    color = NetTextPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = NetPrimaryCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = faultType.recommendedFix,
+                                color = NetTextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                lineHeight = 16.sp
+                            )
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // SECTION SMS DIRECT POUR INTÉGRATEUR TÉLÉCOM
+                // ── Canaux de Transmission (SMS / WhatsApp / Email / Appel) ───
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = NetCardSurface),
-                    shape = RoundedCornerShape(16.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.5.dp, NetWarningAmber),
+                    colors = CardDefaults.cardColors(containerColor = NetDarkBackground),
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.dp, NetCardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.CellTower,
-                                contentDescription = null,
-                                tint = NetWarningAmber,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Envoi SMS Secours GSM (Sans Internet)",
-                                color = NetTextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(NetWarningAmber.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CellTower,
+                                    contentDescription = null,
+                                    tint = NetWarningAmber,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Envoyer le signalement",
+                                    color = NetTextPrimary,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "SMS sans Internet, WhatsApp ou E-mail",
+                                    color = NetTextMuted,
+                                    fontSize = 11.5.sp
+                                )
+                            }
                         }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Si votre ligne Internet ou Wi-Fi est coupée, envoyez ce signalement au technicien via le réseau mobile GSM.",
-                            color = NetTextSecondary,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp
-                        )
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // Number Field (Pre-filled with Telecom Integrator 688137007)
                         OutlinedTextField(
                             value = smsRecipientNumber,
                             onValueChange = { smsRecipientNumber = it },
@@ -381,20 +378,20 @@ fun IncidentReportDialog(
                                 Icon(
                                     imageVector = Icons.Default.Phone,
                                     contentDescription = null,
-                                    tint = NetWarningAmber,
+                                    tint = NetPrimaryCyan,
                                     modifier = Modifier.size(18.dp)
                                 )
                             },
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = NetWarningAmber,
+                                focusedBorderColor = NetPrimaryCyan,
                                 unfocusedBorderColor = NetCardBorder,
                                 focusedTextColor = NetTextPrimary,
                                 unfocusedTextColor = NetTextPrimary,
-                                focusedLabelColor = NetWarningAmber,
+                                focusedLabelColor = NetPrimaryCyan,
                                 unfocusedLabelColor = NetTextMuted
                             ),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("sms_recipient_input")
@@ -402,8 +399,14 @@ fun IncidentReportDialog(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // Main Send SMS Button
-                        Button(
+                        // 1. Primary Channel: SMS GSM (Recommended without Internet)
+                        ChannelActionTile(
+                            drawableRes = R.drawable.ic_sms_logo,
+                            accentColor = Color(0xFF1A73E8),
+                            title = "Envoyer par SMS GSM ($smsRecipientNumber)",
+                            subtitle = "Fonctionne sans connexion Internet",
+                            badge = "RECOMMANDÉ",
+                            modifier = Modifier.testTag("send_sms_gsm_button"),
                             onClick = {
                                 try {
                                     val smsIntent = Intent(Intent.ACTION_SENDTO).apply {
@@ -423,39 +426,24 @@ fun IncidentReportDialog(
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = NetWarningAmber,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("send_sms_gsm_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Send,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "📲 Envoyer via SMS GSM ($smsRecipientNumber)",
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 13.sp
-                            )
-                        }
+                            }
+                        )
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        // WhatsApp & Email Row
+                        // 2. WhatsApp & Email Side-by-Side Cards with Real Icons
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            // WhatsApp Button
-                            Button(
+                            ChannelCompactCard(
+                                drawableRes = R.drawable.ic_whatsapp_logo,
+                                accentColor = Color(0xFF25D366),
+                                title = "WhatsApp",
+                                subtitle = "Message direct",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("send_whatsapp_button"),
                                 onClick = {
                                     try {
                                         val cleanNum = smsRecipientNumber.trim().replace(" ", "").replace("+", "")
@@ -466,22 +454,17 @@ fun IncidentReportDialog(
                                     } catch (e: Exception) {
                                         Toast.makeText(context, "Impossible d'ouvrir WhatsApp : ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
                                     }
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = NetOnlineGreen,
-                                    contentColor = Color.White
-                                ),
-                                shape = RoundedCornerShape(12.dp),
+                                }
+                            )
+
+                            ChannelCompactCard(
+                                drawableRes = R.drawable.ic_email_logo,
+                                accentColor = Color(0xFFEA4335),
+                                title = "E-mail",
+                                subtitle = "Support FAI",
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(44.dp)
-                                    .testTag("send_whatsapp_button")
-                            ) {
-                                Text(text = "💬 WhatsApp", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            }
-
-                            // Email Button
-                            Button(
+                                    .testTag("send_email_button"),
                                 onClick = {
                                     try {
                                         val emailIntent = Intent(Intent.ACTION_SENDTO).apply {
@@ -493,26 +476,36 @@ fun IncidentReportDialog(
                                     } catch (e: Exception) {
                                         Toast.makeText(context, "Erreur application E-mail : ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
                                     }
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = NetSecondaryBlue,
-                                    contentColor = Color.White
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp)
-                                    .testTag("send_email_button")
-                            ) {
-                                Text(text = "✉️ E-Mail Support", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            }
+                                }
+                            )
                         }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // 3. Direct Phone Call
+                        ChannelActionTile(
+                            drawableRes = R.drawable.ic_phone_logo,
+                            accentColor = NetPrimaryCyan,
+                            title = "Appeler le technicien ($smsRecipientNumber)",
+                            subtitle = "Appel vocal direct vers la hotline",
+                            badge = null,
+                            onClick = {
+                                try {
+                                    val dialIntent = Intent(Intent.ACTION_DIAL).apply {
+                                        data = Uri.parse("tel:${smsRecipientNumber.trim()}")
+                                    }
+                                    context.startActivity(dialIntent)
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "Erreur appel : ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Quick Action Buttons (Copy / Share)
+                // ── Quick Action Buttons (Copy / Share) ───────────────────────
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -522,16 +515,17 @@ fun IncidentReportDialog(
                             clipboardManager.setText(AnnotatedString(fullReportText))
                             Toast.makeText(context, "Fiche d'incident copiée !", Toast.LENGTH_SHORT).show()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = NetPrimaryCyan, contentColor = Color.White),
-                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = NetCardSurface, contentColor = NetTextPrimary),
+                        border = BorderStroke(1.dp, NetCardBorder),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .height(46.dp)
                             .testTag("copy_report_button")
                     ) {
-                        Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, tint = NetPrimaryCyan, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "Copier Fiche", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(text = "Copier Fiche", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
                     }
 
                     OutlinedButton(
@@ -544,36 +538,36 @@ fun IncidentReportDialog(
                             context.startActivity(Intent.createChooser(shareIntent, "Partager le rapport"))
                         },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = NetPrimaryCyan),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, NetPrimaryCyan),
-                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, NetPrimaryCyan.copy(alpha = 0.55f)),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .height(46.dp)
                             .testTag("share_report_button")
                     ) {
                         Icon(imageVector = Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "Partager", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(text = "Partager", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // TOGGLE OPTION FOR TECHNICAL DETAILS
+                // ── Toggle Technical Details ──────────────────────────────────
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable { showTechnicalDetails = !showTechnicalDetails }
                         .background(NetCardSurface)
-                        .border(1.dp, NetCardBorder, RoundedCornerShape(12.dp))
+                        .border(1.dp, NetCardBorder, RoundedCornerShape(14.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.Assignment,
+                            imageVector = Icons.AutoMirrored.Filled.Assignment,
                             contentDescription = null,
                             tint = NetSecondaryBlue,
                             modifier = Modifier.size(18.dp)
@@ -594,7 +588,6 @@ fun IncidentReportDialog(
                     )
                 }
 
-                // EXPANDABLE TECHNICAL DETAILS SECTION
                 AnimatedVisibility(
                     visible = showTechnicalDetails,
                     enter = fadeIn() + expandVertically(),
@@ -608,45 +601,28 @@ fun IncidentReportDialog(
                         Card(
                             colors = CardDefaults.cardColors(containerColor = NetCardSurface),
                             shape = RoundedCornerShape(14.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, NetCardBorder),
+                            border = BorderStroke(1.dp, NetCardBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Text(
-                                    text = "1. Télémétrie Ligne Optique PTO & Box",
+                                    text = "Diagnostic de la connexion",
                                     color = NetPrimaryCyan,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
-                                TechnicalDataRow(label = "Équipement", value = "${activeModem.name} (${activeModem.provider})")
-                                TechnicalDataRow(label = "Technologie", value = activeModem.type)
-                                TechnicalDataRow(label = "Prise PTO", value = "PTO-83920-FI-42")
-                                TechnicalDataRow(label = "Passerelle WAN", value = "192.168.1.1 (IP WAN: 82.65.14.92)")
-
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                Text(
-                                    text = "2. Mesures d'Atténuation & Diagnostic",
-                                    color = NetPrimaryCyan,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
+                                TechnicalDataRow(label = "Incident", value = faultType.title)
                                 TechnicalDataRow(label = "Code Erreur", value = faultType.errorCode)
-                                TechnicalDataRow(label = "Atténuation Optique", value = faultType.opticalAttenuation)
-                                TechnicalDataRow(label = "Latence WAN", value = if (latencyMs < 999) "$latencyMs ms" else "INJOIGNABLE")
-                                TechnicalDataRow(label = "Perte Paquets", value = "$packetLossPct %")
-                                TechnicalDataRow(
-                                    label = "État Voyants",
-                                    value = "PWR: ${activeModem.powerLed.state.name} | WAN: ${activeModem.wanLed.state.name} | INET: ${activeModem.internetLed.state.name}"
-                                )
+                                TechnicalDataRow(label = "Latence", value = latencyText)
+                                TechnicalDataRow(label = "Perte de paquets", value = packetLossText)
+                                TechnicalDataRow(label = "Observation", value = faultType.description)
+                                TechnicalDataRow(label = "Action conseillée", value = faultType.recommendedFix)
                             }
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        // Raw Text Code Preview Block
                         Text(
                             text = "Rapport Brut (Format Texte) :",
                             color = NetTextMuted,
@@ -674,6 +650,131 @@ fun IncidentReportDialog(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChannelActionTile(
+    @DrawableRes drawableRes: Int,
+    accentColor: Color,
+    title: String,
+    subtitle: String,
+    badge: String?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = NetCardSurface,
+        border = BorderStroke(1.dp, NetCardBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(NetDarkBackground)
+                    .border(1.dp, NetCardBorder, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = drawableRes),
+                    contentDescription = title,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = title,
+                        color = NetTextPrimary,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    text = subtitle,
+                    color = NetTextSecondary,
+                    fontSize = 11.sp
+                )
+            }
+            if (!badge.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(accentColor.copy(alpha = 0.16f))
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = badge,
+                        color = accentColor,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChannelCompactCard(
+    @DrawableRes drawableRes: Int,
+    accentColor: Color,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = NetCardSurface,
+        border = BorderStroke(1.dp, NetCardBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(NetDarkBackground)
+                    .border(1.dp, NetCardBorder, RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = drawableRes),
+                    contentDescription = title,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = title,
+                    color = NetTextPrimary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = subtitle,
+                    color = NetTextSecondary,
+                    fontSize = 10.5.sp
+                )
             }
         }
     }

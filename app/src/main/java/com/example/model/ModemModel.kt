@@ -34,6 +34,100 @@ data class RouterHardwareModel(
     val lanLed: LedIndicatorInfo
 ) {
     companion object {
+
+        /**
+         * Crée le modèle LED correspondant à un [ConnectivityState] détecté en temps réel.
+         *
+         * Ce mapping est basé sur ce que l'application SAIT avec certitude :
+         * - ONLINE : tout fonctionne → tous les voyants verts
+         * - DEGRADED : internet présent mais dégradé → WAN/INTERNET en ambre
+         * - NO_INTERNET : Wi-Fi ok, WAN mort → INTERNET rouge, WIFI vert (on sait que le problème est WAN)
+         * - OFFLINE : rien → tout éteint (on ne SAIT PAS si le modem est allumé)
+         * - CONNECTING : transition → ambre clignotant sur WAN
+         * - UNKNOWN : état inconnu → gris / éteint
+         *
+         * IMPORTANT : On n'affiche PAS "modem éteint" juste parce qu'on est OFFLINE,
+         * car cela peut avoir d'autres causes. On représente ce qu'on SAIT.
+         */
+        fun createModelForConnectivityState(
+            modelId: String,
+            state: com.example.model.ConnectivityState
+        ): RouterHardwareModel {
+            val baseName = when (modelId) {
+                "livebox" -> "Livebox 6 / 7 Fibre"
+                "freebox" -> "Freebox Ultra 10G"
+                "bbox"    -> "Bbox Wi-Fi 6"
+                "sfrbox"  -> "SFR Box 8 Fibre"
+                else      -> "NetGuard Pro Gateway"
+            }
+            val provider = when (modelId) {
+                "livebox" -> "Orange"
+                "freebox" -> "Free"
+                "bbox"    -> "Bouygues Telecom"
+                "sfrbox"  -> "SFR"
+                else      -> "NetGuard Tech"
+            }
+
+            return when (state) {
+                com.example.model.ConnectivityState.ONLINE -> RouterHardwareModel(
+                    id = modelId, name = baseName, provider = provider, type = "Fibre Multi-Gig",
+                    powerLed = LedIndicatorInfo("POWER / ALIM", LedState.GREEN, "Alimentation stable 12V", "Votre modem est correctement alimenté."),
+                    wanLed = LedIndicatorInfo("WAN / FIBRE", LedState.GREEN, "Signal optique OK", "Liaison avec le central FAI opérationnelle."),
+                    internetLed = LedIndicatorInfo("INTERNET", LedState.GREEN_BLINKING, "Trafic de données actif", "L'accès Internet est fluide."),
+                    wifiLed = LedIndicatorInfo("WI-FI", LedState.GREEN, "Bandes 2.4G / 5G actives", "Point d'accès Wi-Fi opérationnel."),
+                    lanLed = LedIndicatorInfo("LAN 1-4", LedState.GREEN, "Ports Ethernet actifs", "Liaison réseau filaire active.")
+                )
+
+                com.example.model.ConnectivityState.DEGRADED -> RouterHardwareModel(
+                    id = modelId, name = baseName, provider = provider, type = "Fibre Multi-Gig",
+                    powerLed = LedIndicatorInfo("POWER / ALIM", LedState.GREEN, "Alimentation OK", "Le modem est sous tension."),
+                    wanLed = LedIndicatorInfo("WAN / FIBRE", LedState.AMBER, "Signal dégradé / latence élevée", "Performances réseau réduites. Vérifiez la qualité de la ligne."),
+                    internetLed = LedIndicatorInfo("INTERNET", LedState.AMBER, "Accès Internet dégradé", "Internet accessible mais fortement ralenti."),
+                    wifiLed = LedIndicatorInfo("WI-FI", LedState.GREEN, "Wi-Fi actif", "Connexion sans-fil établie."),
+                    lanLed = LedIndicatorInfo("LAN 1-4", LedState.GREEN, "LAN actif", "Réseau local fonctionnel.")
+                )
+
+                com.example.model.ConnectivityState.NO_INTERNET -> RouterHardwareModel(
+                    id = modelId, name = baseName, provider = provider, type = "Fibre Multi-Gig",
+                    // Wi-Fi présent MAIS Internet inaccessible → problème WAN/ISP
+                    powerLed = LedIndicatorInfo("POWER / ALIM", LedState.GREEN, "Alimentation OK", "Le modem est sous tension."),
+                    wanLed = LedIndicatorInfo("WAN / FIBRE", LedState.RED_BLINKING, "Accès Internet perdu", "Le réseau local fonctionne mais l'accès Internet est coupé (WAN)."),
+                    internetLed = LedIndicatorInfo("INTERNET", LedState.RED, "Pas d'accès Internet", "Aucune connexion WAN validée par Android."),
+                    wifiLed = LedIndicatorInfo("WI-FI", LedState.GREEN, "Wi-Fi local actif", "Le Wi-Fi fonctionne localement sans accès web."),
+                    lanLed = LedIndicatorInfo("LAN 1-4", LedState.GREEN, "LAN actif", "Connexion locale uniquement.")
+                )
+
+                com.example.model.ConnectivityState.OFFLINE -> RouterHardwareModel(
+                    id = modelId, name = baseName, provider = provider, type = "Fibre Multi-Gig",
+                    // Aucun réseau actif. On ne SAIT PAS si le modem est allumé.
+                    // On représente "aucune connectivité détectée" sans supposer la cause.
+                    powerLed = LedIndicatorInfo("POWER / ALIM", LedState.OFF, "Inconnu (aucun réseau)", "Aucun réseau détecté. L'état du modem est indéterminé."),
+                    wanLed = LedIndicatorInfo("WAN / FIBRE", LedState.OFF, "Aucun signal détecté", "Liaison WAN non disponible."),
+                    internetLed = LedIndicatorInfo("INTERNET", LedState.OFF, "Aucune connectivité", "Aucun accès Internet."),
+                    wifiLed = LedIndicatorInfo("WI-FI", LedState.OFF, "Wi-Fi non connecté", "Aucun réseau sans-fil actif."),
+                    lanLed = LedIndicatorInfo("LAN 1-4", LedState.OFF, "Hors ligne", "Ports réseau inactifs.")
+                )
+
+                com.example.model.ConnectivityState.CONNECTING -> RouterHardwareModel(
+                    id = modelId, name = baseName, provider = provider, type = "Fibre Multi-Gig",
+                    powerLed = LedIndicatorInfo("POWER / ALIM", LedState.GREEN, "Alimentation OK", "Le modem est sous tension."),
+                    wanLed = LedIndicatorInfo("WAN / FIBRE", LedState.AMBER, "Connexion en cours...", "Établissement de la connexion réseau."),
+                    internetLed = LedIndicatorInfo("INTERNET", LedState.AMBER, "Validation Internet...", "Attente de validation de l'accès Internet."),
+                    wifiLed = LedIndicatorInfo("WI-FI", LedState.GREEN_BLINKING, "Wi-Fi en cours...", "Association Wi-Fi en cours."),
+                    lanLed = LedIndicatorInfo("LAN 1-4", LedState.OFF, "En attente", "Connexion filaire non encore établie.")
+                )
+
+                com.example.model.ConnectivityState.UNKNOWN -> RouterHardwareModel(
+                    id = modelId, name = baseName, provider = provider, type = "Fibre Multi-Gig",
+                    powerLed = LedIndicatorInfo("POWER / ALIM", LedState.OFF, "État inconnu", "Analyse de l'état réseau en cours."),
+                    wanLed = LedIndicatorInfo("WAN / FIBRE", LedState.OFF, "État inconnu", "En attente de la première mesure."),
+                    internetLed = LedIndicatorInfo("INTERNET", LedState.OFF, "État inconnu", "En attente de la première mesure."),
+                    wifiLed = LedIndicatorInfo("WI-FI", LedState.OFF, "État inconnu", "En attente de la première mesure."),
+                    lanLed = LedIndicatorInfo("LAN 1-4", LedState.OFF, "État inconnu", "En attente de la première mesure.")
+                )
+            }
+        }
+
         fun createModelForFault(
             modelId: String,
             faultType: NetworkFaultType

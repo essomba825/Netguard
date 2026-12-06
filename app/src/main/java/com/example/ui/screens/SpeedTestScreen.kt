@@ -104,16 +104,6 @@ fun SpeedTestScreen(
     onSelectServer: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var showServerBottomSheet by remember { mutableStateOf(false) }
-
-    val availableServers = listOf(
-        "CAMTEL Datacenter (Douala, CM)" to "Fibre Optique Backbone (14ms)",
-        "Orange IPX Gateway (Yaoundé, CM)" to "Tier-1 Carrier Node (16ms)",
-        "MTN Cloud IXP (Douala, CM)" to "Node B Broadband (18ms)",
-        "Canalbox Giga Server (Douala, CM)" to "FTTH Local Peering (15ms)",
-        "MainOne Subsea Gateway (Kribi, CM)" to "International Cable Landing (22ms)"
-    )
-
     // Animated Speed Value
     val displaySpeed = when (uiState.speedTestStage) {
         "DOWNLOAD" -> uiState.downloadSpeedMbps
@@ -185,11 +175,9 @@ fun SpeedTestScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // ── SERVER SELECTOR CARD ──
+        // ── AUTO-SELECTED OPTIMAL SERVER CARD ──
         Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { showServerBottomSheet = true },
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = NetCardSurface),
             border = androidx.compose.foundation.BorderStroke(1.dp, NetCardBorder)
@@ -201,7 +189,10 @@ fun SpeedTestScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Box(
                         modifier = Modifier
                             .size(38.dp)
@@ -219,7 +210,7 @@ fun SpeedTestScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "SERVEUR DE TEST",
+                            text = "SERVEUR OPTIMAL (SÉLECTION AUTO)",
                             color = NetTextMuted,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
@@ -232,11 +223,19 @@ fun SpeedTestScreen(
                         )
                     }
                 }
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Changer Serveur",
-                    tint = NetTextSecondary
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(NetOnlineGreen.copy(alpha = 0.14f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "AUTO",
+                        color = NetOnlineGreen,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
             }
         }
 
@@ -712,82 +711,6 @@ fun SpeedTestScreen(
                 history.take(6).forEach { record ->
                     SpeedTestHistoryItemCard(record = record)
                 }
-            }
-        }
-    }
-
-    // ── MODAL BOTTOM SHEET: SERVER SELECTION ──
-    if (showServerBottomSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showServerBottomSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = NetCardSurface,
-            contentColor = NetTextPrimary
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp)
-            ) {
-                Text(
-                    text = "Changer le Serveur de Test Speedtest",
-                    color = NetTextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Sélectionnez le nœud réseau d'opérateur le plus proche de votre emplacement",
-                    color = NetTextSecondary,
-                    fontSize = 12.sp
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                availableServers.forEach { (serverName, detail) ->
-                    val isSelected = uiState.selectedSpeedTestServer == serverName
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) NetPrimaryCyan.copy(alpha = 0.15f) else Color.Transparent)
-                            .clickable {
-                                onSelectServer(serverName)
-                                showServerBottomSheet = false
-                            }
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text(
-                                text = serverName,
-                                color = if (isSelected) NetPrimaryCyan else NetTextPrimary,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 14.sp
-                            )
-                            Text(
-                                text = detail,
-                                color = NetTextMuted,
-                                fontSize = 11.sp
-                            )
-                        }
-
-                        RadioButton(
-                            selected = isSelected,
-                            onClick = {
-                                onSelectServer(serverName)
-                                showServerBottomSheet = false
-                            },
-                            colors = RadioButtonDefaults.colors(
-                                selectedColor = NetPrimaryCyan,
-                                unselectedColor = NetTextMuted
-                            )
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
             }
         }
     }
